@@ -84,7 +84,6 @@ window.vvSetMemberStatus=async(id,status)=>{
 
 const say=t=>$('status').textContent=t;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function parseNameDate(name){let m=name.match(/(20\d{2})[-_]?([01]\d)[-_]?([0-3]\d)[ _T-]?([0-2]\d)[-_:]?([0-5]\d)(?:[-_:]?([0-5]\d))?/);if(!m)return '';let y=+m[1],mo=+m[2],day=+m[3],hh=+m[4],mm=+m[5],ss=+(m[6]||0);let d=new Date(y,mo-1,day,hh,mm,ss);if(d.getFullYear()!==y||d.getMonth()!==mo-1||d.getDate()!==day||d.getHours()!==hh||d.getMinutes()!==mm||d.getSeconds()!==ss)return '';return m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5]+':'+(m[6]||'00')}
 function dateToLocalInput(d){const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())}
 function parseStoredDate(s){if(!s)return null;const d=new Date(s);return Number.isNaN(d.getTime())?null:d}
 function displayStoredDate(s){const d=parseStoredDate(s);return d?dateToLocalInput(d).replace('T',' '):'ไม่ทราบวันต้นฉบับ'}
@@ -166,7 +165,6 @@ $('upload').onclick=async()=>{if(!accessToken)return say('กรุณาเช�
 async function loadFiles(){if(!accessToken)return false;try{let q=encodeURIComponent("trashed=false and (mimeType contains 'video/' or name contains '.ts' or name contains '.TS')");let all=[],pageToken='';do{let page=await api('files?q='+q+'&pageSize=1000&orderBy=name&fields=nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,webViewLink,appProperties)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):''));all.push(...(page.files||[]));pageToken=page.nextPageToken||''}while(pageToken);filesCache=all;render();return true}catch(e){say('โหลดรายการไม่สำเร็จ: '+e.message);return false}}
 function render(){
  const date=$('searchDate').value,time=$('hour').value,cam=$('filterCamera').value;
- const term=($('searchText')?.value||'').trim().toLocaleLowerCase();
  const arr=filesCache.filter(f=>{
   const p=f.appProperties||{},raw=String(p.sourceDate||''),hasSourceDate=!!parseStoredDate(raw);
   const localDate=hasSourceDate?dateToLocalInput(parseStoredDate(raw)):'';
