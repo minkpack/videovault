@@ -85,7 +85,7 @@ window.vvSetMemberStatus=async(id,status)=>{
 const say=t=>$('status').textContent=t;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function dateToLocalInput(d){const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())}
-function parseStoredDate(s){if(!s)return null;const d=new Date(s);return Number.isNaN(d.getTime())?null:d}
+function parseStoredDate(s){if(!s)return null;const d=new Date(s);return Number.isNaN(d.getTime())?null:d}\nfunction parseSearchDate(value){const s=String(value||'').trim();if(!s)return '';const m=s.match(/^(\\d{2})\\/(\\d{2})\\/(\\d{4})$/);if(!m)return null;const day=Number(m[1]),month=Number(m[2]),year=Number(m[3]),d=new Date(Date.UTC(year,month-1,day));if(d.getUTCFullYear()!==year||d.getUTCMonth()!==month-1||d.getUTCDate()!==day)return null;return year+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0')}
 function displayStoredDate(s){const d=parseStoredDate(s);return d?dateToLocalInput(d).replace('T',' '):'ไม่ทราบวันต้นฉบับ'}
 function sourceDateLabel(origin){const labels={movie_create_date:'วันที่สร้างใน metadata ของวิดีโอ',track_create_date:'วันที่สร้างใน metadata ของแทร็ก',media_create_date:'วันที่สร้างใน metadata ของสื่อ',movie_modify_date:'วันที่แก้ไขใน metadata ของวิดีโอ',track_modify_date:'วันที่แก้ไขใน metadata ของแทร็ก',media_modify_date:'วันที่แก้ไขใน metadata ของสื่อ',manual:'ผู้ใช้ระบุเอง',unknown:'ไม่พบวันที่ใน metadata ของคลิป'};return labels[origin]||'ไม่ทราบแหล่งที่มา'}
 async function readMp4DateMetadata(file){
@@ -252,12 +252,12 @@ $('upload').onclick=async()=>{
 async function loadFiles(){if(!accessToken)return false;try{let q=encodeURIComponent("trashed=false and (mimeType contains 'video/' or name contains '.ts' or name contains '.TS')");let all=[],pageToken='';do{let page=await api('files?q='+q+'&pageSize=1000&orderBy=name&fields=nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,webViewLink,appProperties)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):''));all.push(...(page.files||[]));pageToken=page.nextPageToken||''}while(pageToken);filesCache=all;render();return true}catch(e){say('โหลดรายการไม่สำเร็จ: '+e.message);return false}}
 let vvPickedVideos={1:null,2:null};
 function render(){
- const date=$('searchDate').value,cam=$('filterCamera').value;
+ const date=parseSearchDate($('searchDate').value),cam=$('filterCamera').value;
  const arr=filesCache.filter(f=>{
   const p=f.appProperties||{},raw=String(p.sourceDate||''),hasSourceDate=!!parseStoredDate(raw);
   const localDate=hasSourceDate?dateToLocalInput(parseStoredDate(raw)):'';
   const dateMatch=!date||(hasSourceDate&&localDate.slice(0,10)===date);
-  return dateMatch&&(!cam||p.camera===cam);
+  return date!==null&&dateMatch&&(!cam||p.camera===cam);
  });
  arr.sort((a,b)=>String(b.appProperties?.sourceDate||'').localeCompare(String(a.appProperties?.sourceDate||''))||String(a.name||'').localeCompare(String(b.name||'')));
  const notice=$('searchNotifications');
@@ -394,7 +394,7 @@ async function backfillVideoDates(){
  }
  return {updated,notFound,failed,skipped,candidates:candidates.length};
 }
-$('clearSearch').onclick=clearSearch;$('refresh').onclick=async()=>{if(!accessToken){say('กรุณาเชื่อมต่อ Google Drive ก่อนค้นหา');return}say('กำลังค้นหาวิดีโอทั้งหมดจาก Google Drive…');const ok=await loadFiles();if(!ok)return;const result=await backfillVideoDates();render();const matches=filesCache.filter(f=>{const p=f.appProperties||{},d=parseStoredDate(p.sourceDate),day=d?dateToLocalInput(d).slice(0,10):'';return (!$('searchDate').value||day===$('searchDate').value)&&(!$('filterCamera').value||p.camera===$('filterCamera').value)}).sort((a,b)=>String(b.appProperties?.sourceDate||'').localeCompare(String(a.appProperties?.sourceDate||'')));say('ค้นหาเสร็จแล้ว · พบ '+matches.length+' ไฟล์ที่ตรงเงื่อนไข · ตรวจสอบวันที่คลิปเก่าเพิ่ม '+result.updated+' ไฟล์ · ไม่พบ metadata '+result.notFound+' ไฟล์ · ผิดพลาด '+result.failed+' ไฟล์');if(matches.length===1){vvPickedVideos={1:matches[0].id,2:null};try{await playFile(matches[0].id,1)}catch(e){}}else if(matches.length===2){vvPickedVideos={1:matches[0].id,2:matches[1].id};await playVideoPair()}};$('searchDate').onchange=()=>{vvPickedVideos={1:null,2:null};render()};$('filterCamera').onchange=()=>{vvPickedVideos={1:null,2:null};render()};
+$('clearSearch').onclick=clearSearch;$('refresh').onclick=async()=>{const searchDate=parseSearchDate($('searchDate').value);if(searchDate===null){say('รูปแบบวันที่ไม่ถูกต้อง · กรุณากรอก DD/MM/YYYY เช่น 09/12/2026');$('searchDate').focus();return}if(!accessToken){say('กรุณาเชื่อมต่อ Google Drive ก่อนค้นหา');return}say('กำลังค้นหาวิดีโอทั้งหมดจาก Google Drive…');const ok=await loadFiles();if(!ok)return;const result=await backfillVideoDates();render();const matches=filesCache.filter(f=>{const p=f.appProperties||{},d=parseStoredDate(p.sourceDate),day=d?dateToLocalInput(d).slice(0,10):'';return (!searchDate||day===searchDate)&&(!$('filterCamera').value||p.camera===$('filterCamera').value)}).sort((a,b)=>String(b.appProperties?.sourceDate||'').localeCompare(String(a.appProperties?.sourceDate||'')));say('ค้นหาเสร็จแล้ว · พบ '+matches.length+' ไฟล์ที่ตรงเงื่อนไข · ตรวจสอบวันที่คลิปเก่าเพิ่ม '+result.updated+' ไฟล์ · ไม่พบ metadata '+result.notFound+' ไฟล์ · ผิดพลาด '+result.failed+' ไฟล์');if(matches.length===1){vvPickedVideos={1:matches[0].id,2:null};try{await playFile(matches[0].id,1)}catch(e){}}else if(matches.length===2){vvPickedVideos={1:matches[0].id,2:matches[1].id};await playVideoPair()}};$('searchDate').onchange=()=>{const d=parseSearchDate($('searchDate').value);if(d===null){say('กรุณากรอกวันที่เป็น DD/MM/YYYY เช่น 09/12/2026');return}vvPickedVideos={1:null,2:null};render()};$('filterCamera').onchange=()=>{vvPickedVideos={1:null,2:null};render()};
 $('single').onclick=()=>{$('pane2').style.display='none'};$('dual').onclick=()=>{$('pane2').style.display='block'};
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 initGoogle();
