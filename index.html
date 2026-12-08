@@ -39,7 +39,7 @@
 <div class="grow"><label>ประเภทกล้อง</label><select id="camera"><option value="front">กล้องหน้า</option><option value="rear">กล้องหลัง</option><option value="unknown">ไม่ระบุ</option></select></div>
 </div>
 <p class="muted">ระบบอ่านวันและเวลาจากไฟล์ต้นฉบับก่อน หากไม่พบหรือข้อมูลไม่ชัดเจน จะแจ้งเตือนก่อนอัปโหลด และคุณสามารถกด “แก้ไขข้อมูล” ในรายการวิดีโอเพื่อกำหนดวันและเวลาภายหลังได้ โดยไม่ต้องอัปโหลดไฟล์ซ้ำ รองรับ MP4 และ TS</p>
-<p class="muted">หมายเหตุ: MP4 จะอ่านเวลา creation time ในกล่อง mvhd หากมีข้อมูล ส่วน TS ไม่มีมาตรฐานเวลาเริ่มบันทึกที่เชื่อถือได้ในทุกไฟล์ จึงอาจต้องใช้ชื่อไฟล์หรือแก้ไขภายหลัง</p>
+<p class="muted">หมายเหตุ: MP4 จะอ่านวันเวลา Create Date ในระดับ Movie, Track และ Media ก่อน หากไม่พบจึงใช้ Modify Date ภายในไฟล์เป็นข้อมูลสำรอง พร้อมแสดงแหล่งที่มาของวันเวลา ส่วน TS ยังไม่รองรับการอ่านวันเวลาภายในไฟล์ในรุ่นนี้ จึงอาจต้องใช้ชื่อไฟล์หรือแก้ไขภายหลัง</p>
 <div class="row" style="margin-top:10px"><button id="upload">อัปโหลดไป Google Drive</button><button id="clearUpload" class="secondary" type="button">ล้างข้อมูลที่ค้าง</button></div>
 </section>
 <section class="panel vv-locked">
