@@ -207,10 +207,15 @@ $('upload').onclick=async()=>{
    const uploaded=await res.json();filesCache.push({id:uploaded.id,name:uploaded.name,size:String(f.size),mimeType:uploaded.mimeType,appProperties:uploaded.appProperties||meta.appProperties});succeeded++;render();
   }catch(e){failed.push(f.name+': '+e.message);console.error('Upload failed',f.name,e)}}
  }finally{button.disabled=false;$('files').value='';uploadDateChecks=[];renderUploadDateReview()}
- const refreshed=await loadFiles();let summary='สรุปการอัปโหลด: สำเร็จ '+succeeded+' ไฟล์';
+ const refreshed=await loadFiles();let summary='';
+ if(failed.length===0&&succeeded>0)summary='อัปโหลดสำเร็จ '+succeeded+' ไฟล์';
+ else if(succeeded===0&&failed.length>0)summary='อัปโหลดไม่สำเร็จ '+failed.length+' ไฟล์';
+ else if(succeeded>0&&failed.length>0)summary='อัปโหลดเสร็จบางส่วน · สำเร็จ '+succeeded+' ไฟล์ · ไม่สำเร็จ '+failed.length+' ไฟล์';
+ else summary='ไม่มีไฟล์ใหม่ที่อัปโหลด';
  if(skippedDuplicates)summary+=' · ข้ามไฟล์ซ้ำ '+skippedDuplicates+' ไฟล์';
- if(failed.length)summary+=' · ล้มเหลว '+failed.length+' ไฟล์';
- say(summary+(failed.length?'\\n'+failed.join('\\n'):'')+(!refreshed?'\\nแต่โหลดรายการหลังอัปโหลดไม่สำเร็จ กรุณากดรีเฟรชรายการ':''));
+ if(failed.length)summary+=' · รายละเอียด: '+failed.join(' | ');
+ if(!refreshed)summary+=' · โหลดรายการหลังอัปโหลดไม่สำเร็จ กรุณากดค้นหาอีกครั้ง';
+ say(summary);
 };
 async function loadFiles(){if(!accessToken)return false;try{let q=encodeURIComponent("trashed=false and (mimeType contains 'video/' or name contains '.ts' or name contains '.TS')");let all=[],pageToken='';do{let page=await api('files?q='+q+'&pageSize=1000&orderBy=name&fields=nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,webViewLink,appProperties)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):''));all.push(...(page.files||[]));pageToken=page.nextPageToken||''}while(pageToken);filesCache=all;render();return true}catch(e){say('โหลดรายการไม่สำเร็จ: '+e.message);return false}}
 function render(){
