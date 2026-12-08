@@ -40,11 +40,11 @@ This app requests the Google Drive `drive.file` scope, which limits access to fi
 
 ## Supabase sign-in and approval UI
 
-The app now includes a Supabase Auth panel with Google/GitHub OAuth buttons, optional email OTP, a member status gate, and an admin member list with approve/block actions.
+The app now includes a Supabase Auth panel with Google-only OAuth, a member status gate, and an admin member list with approve/block actions.
 
 1. In Supabase → Project Settings → API, copy the **Publishable key** (or legacy anon key). Never use the service-role key here.
 2. Open the VideoVault site, paste that public key into the Supabase field, and choose **Save connection**.
-3. Use Google or GitHub sign-in. The provider must be enabled in Supabase Authentication → Providers, and the GitHub Pages URL must be in the Auth redirect URL allow-list.
+3. Use Google sign-in only. Enable Google in Supabase Authentication → Providers, and add the GitHub Pages URL to the Auth redirect URL allow-list. GitHub OAuth and email OTP are not offered by the app UI.
 4. The owner account should show as Admin. The Admin panel can approve or block other accounts.
 
 The browser stores only the public Supabase key and the normal Supabase Auth session. Database RLS remains the authority for member reads and admin updates. The page-level lock is only a user-interface gate: the existing direct-to-Google-Drive browser flow is still not a secure shared-Drive backend. Do not treat this release as production-ready for private shared footage. Owner-only Drive OAuth callback, encrypted refresh-token storage, and authenticated Drive proxy Edge Functions are still required before all approved members can securely use the owner's single Drive.
