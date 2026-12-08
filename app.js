@@ -90,7 +90,7 @@ function parseStoredDate(s){if(!s)return null;const d=new Date(s);return Number.
 function displayStoredDate(s){const d=parseStoredDate(s);return d?dateToLocalInput(d).replace('T',' '):'ไม่ทราบวันต้นฉบับ'}
 function sourceDateLabel(origin){const labels={movie_create_date:'Movie Create Date',track_create_date:'Track Create Date',media_create_date:'Media Create Date',movie_modify_date:'Movie Modify Date',track_modify_date:'Track Modify Date',media_modify_date:'Media Modify Date',filename:'ชื่อไฟล์',manual:'ผู้ใช้ระบุเอง',unknown:'รอระบุวันเวลา'};return labels[origin]||'ไม่ทราบแหล่งที่มา'}
 async function readMp4DateMetadata(file){
- if(!/\\.(mp4|mov)$/i.test(file.name))return null;
+ if(!/\.(mp4|mov)$/i.test(file.name))return null;
  const read=async(start,len)=>new DataView(await file.slice(start,start+len).arrayBuffer());
  const u64=(v,o)=>{const hi=v.getUint32(o),lo=v.getUint32(o+4);return hi*4294967296+lo};
  const names={mvhd:'movie',tkhd:'track',mdhd:'media'};
