@@ -284,42 +284,71 @@ function render(){
  $('list').innerHTML='<div class="muted">พบ '+arr.length+' ไฟล์</div>'+ordered.map(([day,groups])=>'<section class="vv-date-group"><h3>'+esc(day)+'</h3>'+[...groups.entries()].map(([camera,items])=>'<div class="vv-camera-group"><h4>'+esc(cameraNames[camera]||cameraNames.unknown)+' · '+items.length+' ไฟล์</h4>'+items.map(fileHtml).join('')+'</div>').join('')+'</section>').join('');
 }
 const vvVideoUrls={v1:null,v2:null};
+function videoMimeFor(file,blob){
+ const declared=String(file?.mimeType||blob?.type||'').toLowerCase();
+ if(declared.startsWith('video/'))return declared;
+ const name=String(file?.name||'').toLowerCase();
+ if(name.endsWith('.mp4'))return 'video/mp4';
+ if(name.endsWith('.mov'))return 'video/quicktime';
+ if(name.endsWith('.ts'))return 'video/mp2t';
+ return 'video/mp4';
+}
+function waitVideoReady(v){
+ if(v.readyState>=1)return Promise.resolve();
+ return new Promise((resolve,reject)=>{
+  let done=false;
+  const finish=(err)=>{if(done)return;done=true;clearTimeout(timer);v.removeEventListener('loadedmetadata',loaded);v.removeEventListener('error',failed);err?reject(err):resolve()};
+  const loaded=()=>finish();
+  const failed=()=>{const e=v.error;finish(Error('เบราว์เซอร์อ่านวิดีโอไม่ได้ (MediaError '+(e?.code||'ไม่ทราบ')+') · อาจเป็น codec ที่อุปกรณ์ไม่รองรับ'))};
+  const timer=setTimeout(()=>finish(Error('รอข้อมูลวิดีโอนานเกินไป · ตรวจสอบไฟล์หรือการเชื่อมต่อ Google Drive')),20000);
+  v.addEventListener('loadedmetadata',loaded,{once:true});
+  v.addEventListener('error',failed,{once:true});
+ });
+}
 async function loadVideoIntoPlayer(id,n){
  const videoId=n===2?'v2':'v1',v=$(videoId);
+ const file=filesCache.find(x=>x.id===id)||{id,name:'',mimeType:''};
  const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?alt=media',{headers:{Authorization:'Bearer '+accessToken}});
- if(!r.ok){let detail='';try{detail=await r.text()}catch(_){};throw Error('อ่านไฟล์ '+id+' ไม่สำเร็จ ('+r.status+'): '+detail.slice(0,350))}
- const blob=await r.blob();if(!blob.size)throw Error('ไฟล์วิดีโอว่างเปล่า');
+ if(!r.ok){let detail='';try{detail=await r.text()}catch(_){};throw Error('อ่านไฟล์จาก Google Drive ไม่สำเร็จ ('+r.status+'): '+detail.slice(0,500))}
+ const raw=await r.blob();
+ if(!raw.size)throw Error('ไฟล์วิดีโอว่างเปล่า');
+ const mime=videoMimeFor(file,raw);
+ const blob=raw.type===mime?raw:new Blob([raw],{type:mime});
  if(vvVideoUrls[videoId])URL.revokeObjectURL(vvVideoUrls[videoId]);
- const url=URL.createObjectURL(blob);vvVideoUrls[videoId]=url;v.pause();v.removeAttribute('src');v.load();v.src=url;v.dataset.file=id;v.load();return v;
+ const url=URL.createObjectURL(blob);
+ vvVideoUrls[videoId]=url;
+ v.pause();v.removeAttribute('src');v.load();
+ v.setAttribute('playsinline','');v.setAttribute('controls','');v.preload='metadata';
+ v.src=url;v.dataset.file=id;v.load();
+ await waitVideoReady(v);
+ return v;
+}
+async function tryPlayVideo(v){
+ try{await v.play();return true}catch(e){console.warn('เบราว์เซอร์บล็อก autoplay หรือเริ่มเล่นไม่ได้',e);return false}
 }
 async function playVideoPair(){
  if(!accessToken){say('กรุณาเชื่อมต่อ Google Drive ก่อน');return}
  if(!vvPickedVideos[1]||!vvPickedVideos[2]||vvPickedVideos[1]===vvPickedVideos[2])return;
- say('กำลังโหลดวิดีโอ 2 ไฟล์…');
+ say('กำลังโหลดวิดีโอ 2 ไฟล์จาก Google Drive…');
  try{
+  $('pane2').style.display='block';
   const [v1,v2]=await Promise.all([loadVideoIntoPlayer(vvPickedVideos[1],1),loadVideoIntoPlayer(vvPickedVideos[2],2)]);
-  $('pane2').style.display='block';document.querySelector('.videos')?.scrollIntoView({behavior:'smooth',block:'start'});
-  const results=await Promise.allSettled([v1.play(),v2.play()]);
-  if(results.every(x=>x.status==='fulfilled'))say('กำลังเล่นวิดีโอ 2 จอพร้อมกัน');
-  else say('โหลดวิดีโอทั้ง 2 จอแล้ว · หากไม่เริ่มเล่นอัตโนมัติ ให้กด ▶ บนแต่ละจอ (ข้อจำกัดการเล่นอัตโนมัติของมือถือ)');
+  document.querySelector('.videos')?.scrollIntoView({behavior:'smooth',block:'start'});
+  const results=await Promise.all([tryPlayVideo(v1),tryPlayVideo(v2)]);
+  say(results.every(Boolean)?'กำลังเล่นวิดีโอ 2 จอพร้อมกัน':'โหลดวิดีโอทั้ง 2 จอแล้ว · หากยังไม่เล่น ให้แตะ ▶ บนแต่ละจอ');
  }catch(e){console.error('โหลดวิดีโอคู่ไม่สำเร็จ',e);say('เปิดวิดีโอ 2 จอไม่สำเร็จ: '+e.message)}
 }
-
 window.playFile=async(id,n=1)=>{
  const videoId=n===2?'v2':'v1',v=$(videoId),panel=v?.closest('.panel');
  if(!accessToken){say('ยังไม่ได้เชื่อมต่อ Google Drive · กรุณาเชื่อมต่อใหม่ก่อนดูวิดีโอ');return}
  if(!v){say('ไม่พบพื้นที่เล่นวิดีโอ');return}
+ if(n===1)$('pane2').style.display='none';
  say('กำลังโหลดวิดีโอจาก Google Drive…');
  try{
-  const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?alt=media',{headers:{Authorization:'Bearer '+accessToken}});
-  if(!r.ok){let detail='';try{detail=await r.text()}catch(_){};throw Error('Google Drive ตอบกลับ '+r.status+(detail?': '+detail.slice(0,500):''))}
-  const blob=await r.blob();if(!blob.size)throw Error('ไฟล์วิดีโอว่างเปล่า');
-  if(vvVideoUrls[videoId])URL.revokeObjectURL(vvVideoUrls[videoId]);
-  const url=URL.createObjectURL(blob);vvVideoUrls[videoId]=url;
-  v.pause();v.removeAttribute('src');v.load();v.src=url;v.dataset.file=id;v.load();
-  if(panel){panel.scrollIntoView({behavior:'smooth',block:'start'})}
-  say('โหลดวิดีโอแล้ว · กำลังเปิดในหัวข้อดูวิดีโอ');
-  try{await v.play();say('กำลังเล่นวิดีโอในหัวข้อดูวิดีโอ')}catch(playError){say('โหลดวิดีโอแล้ว · กดปุ่มเล่นบนเครื่องเล่นในหัวข้อดูวิดีโอได้เลย ('+playError.message+')')}
+  await loadVideoIntoPlayer(id,n);
+  if(panel)panel.scrollIntoView({behavior:'smooth',block:'start'});
+  const started=await tryPlayVideo(v);
+  say(started?'กำลังเล่นวิดีโอในหัวข้อดูวิดีโอ':'โหลดวิดีโอพร้อมแล้ว · แตะ ▶ บนเครื่องเล่นเพื่อเริ่มดู');
  }catch(e){console.error('เปิดวิดีโอไม่สำเร็จ',id,e);say('เปิดวิดีโอไม่สำเร็จ: '+e.message)}
 };
 window.editFile=async id=>{let f=filesCache.find(x=>x.id===id),p=f?.appProperties||{};let d=parseStoredDate(p.sourceDate);let dt=prompt('แก้ไขวันเวลา (YYYY-MM-DDTHH:mm) หรือเว้นว่างหากยังไม่ทราบ',d?dateToLocalInput(d):'');if(dt===null)return;let cam=prompt('ประเภทกล้อง: front / rear / unknown',p.camera||'unknown');if(cam===null)return;try{let valid=dt.trim()===''?'':dt.trim();if(valid&&!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$/.test(valid))throw Error('รูปแบบวันเวลาไม่ถูกต้อง');await fetch('https://www.googleapis.com/drive/v3/files/'+id+'?fields=id',{method:'PATCH',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({appProperties:{...p,sourceDate:valid,camera:cam,sourceDateOrigin:valid?'manual':'unknown',sourceDateBasis:valid?'user_corrected':'not_found'}})}).then(async r=>{if(!r.ok)throw Error(await r.text())});say('แก้ไขข้อมูลแล้ว');await loadFiles()}catch(e){say('แก้ไขไม่สำเร็จ: '+e.message)}};
