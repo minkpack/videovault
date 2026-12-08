@@ -64,12 +64,27 @@ const $=id=>document.getElementById(id);let tokenClient=null,accessToken=null,fi
 const VV_SUPABASE_URL='https://tpzyblmvdvbsecelmlag.supabase.co';
 let vvSupabase=null,vvCurrentUser=null,vvCurrentAccess=null;
 const vvSay=t=>{const e=document.getElementById('vvAuthStatus');if(e)e.textContent=t};
-function vvInitClient(){
+let vvSdkPromise=null;
+async function vvEnsureSdk(){
+ if(window.supabase?.createClient)return true;
+ if(!vvSdkPromise)vvSdkPromise=(async()=>{
+  for(const src of ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','https://unpkg.com/@supabase/supabase-js@2']){
+   try{await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=reject;document.head.appendChild(s)});if(window.supabase?.createClient)return true}catch(e){}
+  }
+  throw Error('โหลด Supabase SDK ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตหรือส่วนขยายบล็อกสคริปต์');
+ })();
+ return vvSdkPromise;
+}
+async function vvInitClient(){
  const key=localStorage.getItem('vvSupabasePublishableKey');
- if(!key||!window.supabase?.createClient){vvSay('กรุณาวาง Supabase Publishable key แล้วกดบันทึกการเชื่อมต่อ');return false}
+ if(!key){vvSay('กรุณาวาง Supabase Publishable key');return false}
+ try{await vvEnsureSdk()}catch(e){vvSay(e.message);return false}
+ if(vvSupabase)return true;
  vvSupabase=window.supabase.createClient(VV_SUPABASE_URL,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  vvSupabase.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>vvHandleSession(session),0)});
- vvSupabase.auth.getSession().then(({data,error})=>{if(error)vvSay('อ่านสถานะ Login ไม่สำเร็จ: '+error.message);else vvHandleSession(data.session)});
+ const {data,error}=await vvSupabase.auth.getSession();
+ if(error){vvSay('อ่านสถานะ Login ไม่สำเร็จ: '+error.message);return false}
+ await vvHandleSession(data.session);
  return true;
 }
 async function vvHandleSession(session){
@@ -94,12 +109,12 @@ async function vvSaveConfig(){
  if(vvInitClient())vvSay('บันทึกการเชื่อมต่อแล้ว · กำลังตรวจสอบ Session');
 }
 async function vvOAuth(provider){
- if(!vvSupabase&&!vvInitClient())return;
+ if(!vvSupabase&&!await vvInitClient())return;
  const {error}=await vvSupabase.auth.signInWithOAuth({provider,options:{redirectTo:location.origin+location.pathname}});
  if(error)vvSay('เข้าสู่ระบบไม่สำเร็จ: '+error.message);
 }
 async function vvEmailLogin(){
- if(!vvSupabase&&!vvInitClient())return;
+ if(!vvSupabase&&!await vvInitClient())return;
  const email=prompt('กรอกอีเมลเพื่อรับลิงก์เข้าสู่ระบบ');if(!email)return;
  const {error}=await vvSupabase.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:location.origin+location.pathname}});
  vvSay(error?'ส่งลิงก์ไม่สำเร็จ: '+error.message:'ส่งลิงก์เข้าสู่ระบบไปที่ '+email+' แล้ว กรุณาตรวจสอบอีเมล');
