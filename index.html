@@ -38,13 +38,13 @@
 <div class="row">
 <div class="grow"><label>ประเภทกล้อง</label><select id="camera"><option value="front">กล้องหน้า</option><option value="rear">กล้องหลัง</option><option value="unknown">ไม่ระบุ</option></select></div>
 </div>
-<p class="muted">ระบบอ่านวันและเวลาจากไฟล์ต้นฉบับก่อน หากไม่พบหรือข้อมูลไม่ชัดเจน จะแจ้งเตือนก่อนอัปโหลด และคุณสามารถกด “แก้ไขข้อมูล” ในรายการวิดีโอเพื่อกำหนดวันและเวลาภายหลังได้ โดยไม่ต้องอัปโหลดไฟล์ซ้ำ รองรับ MP4 และ TS</p>
-<p class="muted">หมายเหตุ: MP4 จะอ่านวันเวลา Create Date ในระดับ Movie, Track และ Media ก่อน หากไม่พบจึงใช้ Modify Date ภายในไฟล์เป็นข้อมูลสำรอง พร้อมแสดงแหล่งที่มาของวันเวลา ส่วน TS ยังไม่รองรับการอ่านวันเวลาภายในไฟล์ในรุ่นนี้ จึงอาจต้องใช้ชื่อไฟล์หรือแก้ไขภายหลัง</p>
+<p class="muted">ระบบใช้ค่า Modified ของไฟล์วิดีโอต้นฉบับบนเครื่อง (ก่อนอัปโหลด) เป็นวันและเวลาหลัก แล้วบันทึกไว้กับรายการใน Google Drive เพื่อใช้จัดกลุ่มและค้นหา รองรับ MP4 และ TS</p>
+<p class="muted">หมายเหตุ: ใช้ Modified ของไฟล์ต้นฉบับก่อนอัปโหลด ไม่ได้ใช้วันเวลาภายในวิดีโอหรือชื่อไฟล์</p>
 <div class="row" style="margin-top:10px"><button id="upload">อัปโหลดไป Google Drive</button><button id="clearUpload" class="secondary" type="button">ล้างข้อมูลที่ค้าง</button></div>
 </section>
 <section class="panel vv-locked">
 <div class="row"><h2 class="grow">คลังวิดีโอ</h2><button id="refresh" class="secondary">รีเฟรช</button></div>
-<div class="row"><div class="grow"><label>ค้นหาชื่อไฟล์</label><input id="searchText" type="search" placeholder="พิมพ์ชื่อไฟล์หรือบางส่วนของชื่อ"></div><div class="grow"><label>ค้นหาวันที่/เวลา</label><input id="searchDate" type="date"></div><div class="grow"><label>ช่วงเวลาเริ่มต้น</label><input id="hour" type="time" value=""></div><div class="grow"><label>กล้อง</label><select id="filterCamera"><option value="">ทุกกล้อง</option><option value="front">กล้องหน้า</option><option value="rear">กล้องหลัง</option><option value="unknown">ไม่ระบุ</option></select></div></div>
+<div class="row"><div class="grow"><label>ค้นหาวันที่/เวลา</label><input id="searchDate" type="date"></div><div class="grow"><label>ช่วงเวลาเริ่มต้น</label><input id="hour" type="time" value=""></div><div class="grow"><label>กล้อง</label><select id="filterCamera"><option value="">ทุกกล้อง</option><option value="front">กล้องหน้า</option><option value="rear">กล้องหลัง</option><option value="unknown">ไม่ระบุ</option></select></div></div>
 <div id="list" class="muted">เชื่อมต่อ Google Drive เพื่อโหลดรายการวิดีโอ</div>
 </section>
 <section class="panel vv-locked">
