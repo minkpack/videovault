@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><link rel="manifest" href="manifest.webmanifest">
+<title>VideoVault</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0b1220;color:#edf2f7}*{box-sizing:border-box}body{margin:0}header{padding:22px max(18px,calc((100% - 1100px)/2));background:#111c2e;border-bottom:1px solid #263449}h1{margin:0;font-size:25px}header p{margin:6px 0 0;color:#aab8ca}.wrap{max-width:1100px;margin:auto;padding:20px}.panel{background:#121e30;border:1px solid #2a3a50;border-radius:14px;padding:16px;margin-bottom:16px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}button,input,select{font:inherit;border-radius:9px;border:1px solid #43536a;padding:10px;background:#0c1728;color:#edf2f7}button{background:#2463eb;border:0;font-weight:650;cursor:pointer}button.secondary{background:#34445c}button:disabled{opacity:.5;cursor:not-allowed}input[type=file]{max-width:100%}label{display:block;color:#b9c7d8;font-size:13px;margin:10px 0 5px}.grow{flex:1;min-width:170px}.muted{color:#9aabc0;font-size:13px}.videos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.videos video{width:100%;background:#000;border-radius:10px;max-height:360px}.item{padding:12px 0;border-bottom:1px solid #2a3a50}.item:last-child{border:0}.tag{font-size:12px;color:#9fc3ff}.status{margin-top:10px;color:#b8d4ff;white-space:pre-wrap}@media(max-width:650px){.videos{grid-template-columns:1fr}.wrap{padding:12px}}
+</style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://apis.google.com/js/api.js" async defer></script>
+</head>
+<body>
+<header><h1>🎞️ VideoVault</h1><p>คลังวิดีโอส่วนตัวบน Google Drive</p></header>
+<main class="wrap">
+<section class="panel">
+<h2>เชื่อมต่อ Google Drive</h2>
+<p class="muted">ใส่ OAuth Client ID ของ Google Cloud ก่อนเชื่อมต่อ ระบบนี้ขอสิทธิ์จัดการเฉพาะไฟล์ที่แอปสร้างหรือเปิดไฟล์ให้เท่านั้น (drive.file)</p>
+<div class="row"><input id="clientId" class="grow" placeholder="Google OAuth Client ID"><button id="saveClient">บันทึก Client ID</button><button id="connect">เชื่อมต่อ Google</button><button id="disconnect" class="secondary">ออกจากระบบ</button></div>
+<div id="status" class="status">ยังไม่ได้เชื่อมต่อ</div>
+</section>
+<section class="panel">
+<h2>เพิ่มวิดีโอ</h2>
+<div class="row"><input id="files" type="file" accept="video/mp4,.mp4,video/mp2t,.ts" multiple></div>
+<div class="row">
+<div class="grow"><label>ประเภทกล้อง</label><select id="camera"><option value="front">กล้องหน้า</option><option value="rear">กล้องหลัง</option><option value="unknown">ไม่ระบุ</option></select></div>
+<div class="grow"><label>วันและเวลาต้นฉบับ (ใช้เมื่ออ่านจากไฟล์/ชื่อไฟล์ไม่ได้)</label><input id="sourceDate" type="datetime-local"></div>
+</div>
+<p class="muted">รองรับการเก็บไฟล์ MP4 และ TS ต้นฉบับ การเล่น TS ขึ้นอยู่กับเบราว์เซอร์; หากเล่นไม่ได้ยังดาวน์โหลดไฟล์ต้นฉบับได้</p>
+<button id="upload">อัปโหลดไป Google Drive</button>
+</section>
+<section class="panel">
+<div class="row"><h2 class="grow">คลังวิดีโอ</h2><button id="refresh" class="secondary">รีเฟรช</button></div>
+<div class="row"><div class="grow"><label>ค้นหาวันที่/เวลา</label><input id="searchDate" type="date"></div><div class="grow"><label>ช่วงเวลาเริ่มต้น</label><input id="hour" type="time" value="00:00"></div><div class="grow"><label>กล้อง</label><select id="filterCamera"><option value="">ทุกกล้อง</option><option value="front">กล้องหน้า</option><option value="rear">กล้องหลัง</option><option value="unknown">ไม่ระบุ</option></select></div></div>
+<div id="list" class="muted">เชื่อมต่อ Google Drive เพื่อโหลดรายการวิดีโอ</div>
+</section>
+<section class="panel">
+<h2>เล่นวิดีโอ</h2><div class="row"><button id="single" class="secondary">เล่นจอเดียว</button><button id="dual" class="secondary">เล่นสองจอ</button></div>
+<div class="videos"><div><div class="tag">กล้องหน้า / วิดีโอ A</div><video id="v1" controls playsinline></video></div><div id="pane2"><div class="tag">กล้องหลัง / วิดีโอ B</div><video id="v2" controls playsinline></video></div></div>
+<p class="muted">เลือกวิดีโอจากรายการด้านล่างเพื่อเปิดเล่น ระบบจับคู่ตามวันเวลาและป้ายกำกับกล้องที่บันทึกไว้</p>
+</section>
+<section class="panel"><h2>การเก็บรักษา 60 วัน</h2><p class="muted">การลบถาวรอัตโนมัติยังไม่เปิดใช้งานในรุ่นนี้ เพื่อป้องกันการลบผิดพลาดและเพราะ GitHub Pages ไม่มีงานเบื้องหลังตามเวลา ต้องตั้งค่า scheduled backend ที่มีสิทธิ์ Google Drive ก่อน โดยควรมีถังพัก/ช่วงกู้คืน 7 วัน และไม่ลบไฟล์ที่ไม่มีวันต้นฉบับที่เชื่อถือได้</p></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let tokenClient=null,accessToken=null,filesCache=[];
+const say=t=>$('status').textContent=t;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function parseNameDate(name){let m=name.match(/(20\d{2})[-_]?([01]\d)[-_]?([0-3]\d)[ _T-]?([0-2]\d)[-_:]?([0-5]\d)(?:[-_:]?([0-5]\d))?/);if(!m)return '';return m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5]+':'+(m[6]||'00')}
+function initGoogle(){const id=localStorage.getItem('vvClientId');if(id)$('clientId').value=id;if(!id){say('กรุณาใส่ OAuth Client ID');return}if(!window.google?.accounts?.oauth2){setTimeout(initGoogle,400);return}tokenClient=google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/drive.file',callback:async r=>{if(r.error){say('เชื่อมต่อไม่สำเร็จ: '+r.error);return}accessToken=r.access_token;say('เชื่อมต่อ Google Drive แล้ว');await loadFiles()}})}
+$('saveClient').onclick=()=>{localStorage.setItem('vvClientId',$('clientId').value.trim());say('บันทึก Client ID แล้ว กรุณากดเชื่อมต่อ');initGoogle()};
+$('connect').onclick=()=>{if(!localStorage.getItem('vvClientId'))return say('กรุณาบันทึก OAuth Client ID ก่อน');initGoogle();setTimeout(()=>tokenClient?.requestAccessToken({prompt:'consent'}),500)};
+$('disconnect').onclick=()=>{if(accessToken&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(accessToken);accessToken=null;say('ออกจากระบบแล้ว')};
+async function api(path,opts={}){let r=await fetch('https://www.googleapis.com/drive/v3/'+path,{...opts,headers:{Authorization:'Bearer '+accessToken,...opts.headers}});if(!r.ok)throw Error(await r.text());return r.status===204?null:r.json()}
+$('upload').onclick=async()=>{if(!accessToken)return say('กรุณาเชื่อมต่อ Google Drive ก่อน');let chosen=[...$('files').files];if(!chosen.length)return say('กรุณาเลือกไฟล์');for(const f of chosen){try{let guessed=parseNameDate(f.name);let dt=$('sourceDate').value||guessed||'';let mime=f.name.toLowerCase().endsWith('.ts')?'video/mp2t':(f.type||'video/mp4');let meta={name:f.name,mimeType:mime,appProperties:{vvApp:'VideoVault',camera:$('camera').value,sourceDate:dt,sourceDateOrigin:guessed?'filename':($('sourceDate').value?'manual':'unknown')}};let boundary='vv_'+Date.now();let body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+boundary+'\r\nContent-Type: '+mime+'\r\n\r\n',f,'\r\n--'+boundary+'--']);let res=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,appProperties',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'multipart/related; boundary='+boundary},body});if(!res.ok)throw Error(await res.text());say('อัปโหลดสำเร็จ: '+f.name)}catch(e){say('อัปโหลดไม่สำเร็จ: '+f.name+'\n'+e.message)}}await loadFiles()};
+async function loadFiles(){if(!accessToken)return;try{let q=encodeURIComponent("trashed=false and appProperties has { key='vvApp' and value='VideoVault' }");let d=await api('files?q='+q+'&pageSize=100&orderBy=name&fields=files(id,name,mimeType,size,createdTime,webViewLink,appProperties)');filesCache=d.files||[];render()}catch(e){say('โหลดรายการไม่สำเร็จ: '+e.message)}}
+function render(){let date=$('searchDate').value,hour=$('hour').value.slice(0,2),cam=$('filterCamera').value;let arr=filesCache.filter(f=>{let p=f.appProperties||{},dt=p.sourceDate||'';return (!date||dt.startsWith(date))&&(!date||!hour||dt.slice(11,13)===hour)&&(!cam||p.camera===cam)});$('list').innerHTML=arr.length?arr.map(f=>{let p=f.appProperties||{};return '<div class="item"><b>'+esc(f.name)+'</b><div class="muted">'+esc(p.sourceDate||'ไม่ทราบวันต้นฉบับ')+' · '+esc(p.camera||'ไม่ระบุกล้อง')+' · '+esc(f.mimeType)+'</div><div class="row"><button onclick="playFile(\''+f.id+'\')">เล่นจอ 1</button><button class="secondary" onclick="playFile(\''+f.id+'\',2)">เล่นจอ 2</button><button class="secondary" onclick="editFile(\''+f.id+'\')">แก้ไขข้อมูล</button><a target="_blank" rel="noopener" href="https://drive.google.com/uc?id='+encodeURIComponent(f.id)+'&export=download">ดาวน์โหลด</a></div></div>'}).join(''):'ไม่พบวิดีโอที่ตรงกับเงื่อนไข';}
+window.playFile=async(id,n=1)=>{try{let r=await fetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media',{headers:{Authorization:'Bearer '+accessToken}});if(!r.ok)throw Error('อ่านไฟล์ไม่ได้');let blob=await r.blob(),url=URL.createObjectURL(blob),v=$(n===2?'v2':'v1');v.src=url;v.play().catch(()=>{});if(n===1)$('v1').dataset.file=id;else $('v2').dataset.file=id}catch(e){say('เปิดเล่นไม่สำเร็จ: '+e.message+' (ลองดาวน์โหลดไฟล์)')}};
+window.editFile=async id=>{let f=filesCache.find(x=>x.id===id),p=f?.appProperties||{};let dt=prompt('แก้ไขวันเวลา (YYYY-MM-DDTHH:mm)',p.sourceDate||'');if(dt===null)return;let cam=prompt('ประเภทกล้อง: front / rear / unknown',p.camera||'unknown');if(cam===null)return;try{await fetch('https://www.googleapis.com/drive/v3/files/'+id+'?fields=id',{method:'PATCH',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({appProperties:{...p,sourceDate:dt,camera:cam,sourceDateOrigin:'manual'}})}).then(async r=>{if(!r.ok)throw Error(await r.text())});say('แก้ไขข้อมูลแล้ว');await loadFiles()}catch(e){say('แก้ไขไม่สำเร็จ: '+e.message)}};
+$('refresh').onclick=loadFiles;$('searchDate').onchange=render;$('hour').onchange=render;$('filterCamera').onchange=render;
+$('single').onclick=()=>{$('pane2').style.display='none'};$('dual').onclick=()=>{$('pane2').style.display='block'};
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+initGoogle();
+</script></body></html>
