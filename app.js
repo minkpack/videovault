@@ -152,7 +152,7 @@ document.addEventListener('click',event=>{
  const action=button.dataset.vvAction;
  if(action==='member-status')vvSetMemberStatus(button.dataset.userId,button.dataset.status);
  else if(action==='play')playFile(button.dataset.fileId,Number(button.dataset.screen)||1);
- else if(action==='pick-screen'){const slot=Number(button.dataset.screen);vvPickedVideos[slot]=button.dataset.fileId;render();}
+ else if(action==='pick-screen'){const slot=Number(button.dataset.screen),fileId=button.dataset.fileId;vvPickedVideos[slot]=vvPickedVideos[slot]===fileId?null:fileId;render();}
  else if(action==='play-pair')playVideoPair();
  else if(action==='edit')editFile(button.dataset.fileId);
 });
