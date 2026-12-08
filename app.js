@@ -1,4 +1,6 @@
 const $=id=>document.getElementById(id);let tokenClient=null,accessToken=null,filesCache=[];
+// Compatibility aliases for cached/older render fragments; keep these synchronized in render().
+let visibleFiles=[],moreButton='';
 
 const VV_SUPABASE_URL='https://tpzyblmvdvbsecelmlag.supabase.co';
 let vvSupabase=null,vvCurrentUser=null,vvCurrentAccess=null,vvSessionRun=0;
@@ -266,7 +268,9 @@ function render(){
  });
  arr.sort((a,b)=>String(b.appProperties?.sourceDate||'').localeCompare(String(a.appProperties?.sourceDate||''))||String(a.name||'').localeCompare(String(b.name||'')));
  vvVisibleFiles=vvShowAllFoundFiles?arr:arr.slice(0,3);
+ visibleFiles=vvVisibleFiles;
  vvMoreButton=arr.length>3?'<div class="vv-pair-footer"><button class="secondary" data-vv-action="toggle-found-files">'+(vvShowAllFoundFiles?'ย่อรายการ':'ดูไฟล์ทั้งหมด ('+arr.length+' ไฟล์)')+'</button></div>':'';
+ moreButton=vvMoreButton;
  const notice=$('searchNotifications');
  if(notice){
   if(!arr.length){vvPickedVideos={1:null,2:null};notice.innerHTML='<div class="muted">🔔 ไม่พบวิดีโอที่ตรงกับเงื่อนไขการค้นหา</div>';}
