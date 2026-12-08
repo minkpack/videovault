@@ -88,26 +88,47 @@ function parseNameDate(name){let m=name.match(/(20\d{2})[-_]?([01]\d)[-_]?([0-3]
 function dateToLocalInput(d){const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())}
 function parseStoredDate(s){if(!s)return null;const d=new Date(s);return Number.isNaN(d.getTime())?null:d}
 function displayStoredDate(s){const d=parseStoredDate(s);return d?dateToLocalInput(d).replace('T',' '):'ไม่ทราบวันต้นฉบับ'}
-async function readMp4CreationTime(file){
- if(!/\.mp4$/i.test(file.name))return '';
+async function readMp4DateMetadata(file){
+ if(!/\\.(mp4|mov)$/i.test(file.name))return null;
  const read=async(start,len)=>new DataView(await file.slice(start,start+len).arrayBuffer());
- const u64=(v,o)=>{const hi=v.getUint32(o);const lo=v.getUint32(o+4);return hi*4294967296+lo};
- let pos=0,limit=Math.min(file.size,64*1024*1024);
+ const u64=(v,o)=>{const hi=v.getUint32(o),lo=v.getUint32(o+4);return hi*4294967296+lo};
+ const names={mvhd:'movie',tkhd:'track',mdhd:'media'};
+ const found=[];
+ const containers=new Set(['moov','trak','mdia','minf','stbl','edts','dinf','udta','mvex']);
+ async function walk(start,end,depth=0){
+  if(depth>8)return;
+  let p=start;
+  while(p+8<=end){
+   const h=await read(p,8);let size=h.getUint32(0),type=String.fromCharCode(h.getUint8(4),h.getUint8(5),h.getUint8(6),h.getUint8(7)),head=8;
+   if(size===1){if(p+16>end)break;size=u64(await read(p+8,8),0);head=16}
+   else if(size===0)size=end-p;
+   if(!Number.isFinite(size)||size<head||p+size>end)break;
+   const payload=p+head,boxEnd=p+size;
+   if(names[type]){
+    const v=await read(payload,Math.min(24,size-head)),version=v.getUint8(0);
+    const creationOffset=4,modifyOffset=version===1?12:8;
+    const readDate=off=>{if(off+(version===1?8:4)>v.byteLength)return null;const sec=version===1?u64(v,off):v.getUint32(off);if(!sec||sec<=2082844800)return null;const d=new Date((sec-2082844800)*1000);return Number.isNaN(d.getTime())?null:d.toISOString()};
+    const create=readDate(creationOffset),modify=readDate(modifyOffset),group=names[type];
+    if(create)found.push({date:create,origin:group+'_create_date',rank:group==='movie'?1:group==='media'?2:3});
+    if(modify)found.push({date:modify,origin:group+'_modify_date',rank:group==='movie'?4:group==='media'?5:6});
+   }
+   if(containers.has(type))await walk(payload,boxEnd,depth+1);
+   else if(type==='meta'&&payload+4<=boxEnd)await walk(payload+4,boxEnd,depth+1);
+   p+=size;
+  }
+ }
+ let pos=0;
  while(pos+8<=file.size){
   const h=await read(pos,8);let size=h.getUint32(0),type=String.fromCharCode(h.getUint8(4),h.getUint8(5),h.getUint8(6),h.getUint8(7)),head=8;
-  if(size===1){if(pos+16>file.size)return '';size=u64(await read(pos+8,8),0);head=16}
+  if(size===1){if(pos+16>file.size)break;size=u64(await read(pos+8,8),0);head=16}
   else if(size===0)size=file.size-pos;
-  if(size<head||pos+size>file.size)return '';
-  if(type==='moov'){
-   let p=pos+head,end=pos+size;
-   while(p+8<=end){const bh=await read(p,8);let bs=bh.getUint32(0),bt=String.fromCharCode(bh.getUint8(4),bh.getUint8(5),bh.getUint8(6),bh.getUint8(7)),bhead=8;if(bs===1){bs=u64(await read(p+8,8),0);bhead=16}else if(bs===0)bs=end-p;if(bs<bhead||p+bs>end)break;
-    if(bt==='mvhd'){const v=await read(p+bhead,Math.min(32,bs-bhead));const version=v.getUint8(0),seconds=version===1?u64(v,4):v.getUint32(4);if(seconds>2082844800){const d=new Date((seconds-2082844800)*1000);if(!Number.isNaN(d.getTime()))return d.toISOString()}return ''}
-    p+=bs;
-   }return '';
-  }
+  if(!Number.isFinite(size)||size<head||pos+size>file.size)break;
+  if(type==='moov')await walk(pos+head,pos+size);
   pos+=size;
  }
- return '';
+ if(!found.length)return null;
+ found.sort((a,b)=>a.rank-b.rank);
+ return found[0];
 }
 function initGoogle(){
  const id=localStorage.getItem('vvClientId');
@@ -140,10 +161,10 @@ $('topConnect').onclick=connectDrive;
 $('appRefresh').onclick=async()=>{say('กำลังตรวจสอบอัปเดตแอป…');try{const reg=await navigator.serviceWorker?.getRegistration();if(reg)await reg.update()}catch(e){console.warn('ตรวจสอบ Service Worker update ไม่สำเร็จ',e)}if(accessToken){say('กำลังรีเฟรชรายการจาก Google Drive…');await loadFiles();if($('status').textContent.startsWith('โหลดรายการไม่สำเร็จ'))return;say('รีเฟรชข้อมูลแล้ว · ยังคงการเชื่อมต่อ Google Drive ไว้')}else{say('ตรวจสอบอัปเดตแอปแล้ว · ยังไม่มีการเชื่อมต่อ Google Drive ในหน้านี้ กรุณากด “เชื่อมต่อ Google Drive” เพื่อโหลดรายการ')} };
 async function api(path,opts={}){let r=await fetch('https://www.googleapis.com/drive/v3/'+path,{...opts,headers:{Authorization:'Bearer '+accessToken,...opts.headers}});if(!r.ok)throw Error(await r.text());return r.status===204?null:r.json()}
 $('clearUpload').onclick=()=>{const picker=$('files');if(picker)picker.value='';const camera=$('camera');if(camera)camera.value='front';say('ล้างไฟล์ที่เลือกแล้ว · พร้อมเลือกคลิปใหม่');};
-$('upload').onclick=async()=>{if(!accessToken)return say('กรุณาเชื่อมต่อ Google Drive ก่อน');await loadFiles();let chosen=[...$('files').files];if(!chosen.length)return say('กรุณาเลือกไฟล์');let skippedDuplicates=0;for(const f of chosen){try{const duplicate=filesCache.find(x=>x.name===f.name&&Number(x.size)===f.size);if(duplicate){skippedDuplicates++;say('พบไฟล์ที่เคยอัปโหลดแล้ว จึงข้ามไฟล์นี้: '+f.name);continue;}say('กำลังอ่านข้อมูลต้นฉบับ: '+f.name);let embedded='';try{embedded=await readMp4CreationTime(f)}catch(e){console.warn('อ่าน MP4 metadata ไม่สำเร็จ',e)}let guessed=parseNameDate(f.name);let dt=embedded||guessed||'';let origin=embedded?'mp4_creation_time':(guessed?'filename':'unknown');if(!dt){let proceed=confirm('ไม่พบวันที่และเวลาต้นฉบับที่ชัดเจนในไฟล์ “'+f.name+'”\\n\\nระบบจะอัปโหลดโดยทำเครื่องหมายว่า “รอระบุวันเวลา” คุณสามารถกลับมาแก้ไขจากปุ่ม “แก้ไขข้อมูล” ในรายการวิดีโอได้ภายหลัง โดยไม่ต้องอัปโหลดซ้ำ\\n\\nต้องการอัปโหลดไฟล์นี้ต่อหรือไม่?');if(!proceed){say('ข้ามไฟล์ที่ยังไม่พบวันเวลา: '+f.name);continue}}let mime=f.name.toLowerCase().endsWith('.ts')?'video/mp2t':(f.type||'video/mp4');let meta={name:f.name,mimeType:mime,appProperties:{vvApp:'VideoVault',camera:$('camera').value,sourceDate:dt,sourceDateOrigin:origin,sourceDateBasis:embedded?'original_file_metadata':(guessed?'original_filename':'not_found')}};let boundary='vv_'+Date.now();let body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+boundary+'\r\nContent-Type: '+mime+'\r\n\r\n',f,'\r\n--'+boundary+'--']);let res=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,appProperties',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'multipart/related; boundary='+boundary},body});if(!res.ok)throw Error(await res.text());const uploaded=await res.json();filesCache.push({id:uploaded.id,name:uploaded.name,size:String(f.size),mimeType:uploaded.mimeType,appProperties:uploaded.appProperties||meta.appProperties});say('อัปโหลดสำเร็จ: '+f.name+(dt?' · พบวันเวลาต้นฉบับ':' · ไม่พบวันเวลาต้นฉบับ สามารถแก้ไขภายหลังได้'))}catch(e){say('อัปโหลดไม่สำเร็จ: '+f.name+'\n'+e.message)}}await loadFiles();if(skippedDuplicates)say('ข้าม '+skippedDuplicates+' ไฟล์ที่มีชื่อและขนาดตรงกับไฟล์ใน Google Drive อยู่แล้ว · ไม่มีการอัปโหลดซ้ำ');
+$('upload').onclick=async()=>{if(!accessToken)return say('กรุณาเชื่อมต่อ Google Drive ก่อน');await loadFiles();let chosen=[...$('files').files];if(!chosen.length)return say('กรุณาเลือกไฟล์');let skippedDuplicates=0;for(const f of chosen){try{const duplicate=filesCache.find(x=>x.name===f.name&&Number(x.size)===f.size);if(duplicate){skippedDuplicates++;say('พบไฟล์ที่เคยอัปโหลดแล้ว จึงข้ามไฟล์นี้: '+f.name);continue;}say('กำลังอ่านข้อมูลต้นฉบับ: '+f.name);let embedded=null;try{embedded=await readMp4DateMetadata(f)}catch(e){console.warn('อ่านวิดีโอ metadata ไม่สำเร็จ',e)}let guessed=parseNameDate(f.name);let dt=embedded?.date||guessed||'';let origin=embedded?.origin||(guessed?'filename':'unknown');if(!dt){let proceed=confirm('ไม่พบวันที่และเวลาต้นฉบับที่ชัดเจนในไฟล์ “'+f.name+'”\\n\\nระบบจะอัปโหลดโดยทำเครื่องหมายว่า “รอระบุวันเวลา” คุณสามารถกลับมาแก้ไขจากปุ่ม “แก้ไขข้อมูล” ในรายการวิดีโอได้ภายหลัง โดยไม่ต้องอัปโหลดซ้ำ\\n\\nต้องการอัปโหลดไฟล์นี้ต่อหรือไม่?');if(!proceed){say('ข้ามไฟล์ที่ยังไม่พบวันเวลา: '+f.name);continue}}let mime=f.name.toLowerCase().endsWith('.ts')?'video/mp2t':(f.type||'video/mp4');let meta={name:f.name,mimeType:mime,appProperties:{vvApp:'VideoVault',camera:$('camera').value,sourceDate:dt,sourceDateOrigin:origin,sourceDateBasis:embedded?'original_file_metadata':(guessed?'original_filename':'not_found')}};let boundary='vv_'+Date.now();let body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+boundary+'\r\nContent-Type: '+mime+'\r\n\r\n',f,'\r\n--'+boundary+'--']);let res=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,appProperties',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'multipart/related; boundary='+boundary},body});if(!res.ok)throw Error(await res.text());const uploaded=await res.json();filesCache.push({id:uploaded.id,name:uploaded.name,size:String(f.size),mimeType:uploaded.mimeType,appProperties:uploaded.appProperties||meta.appProperties});say('อัปโหลดสำเร็จ: '+f.name+(dt?' · พบวันเวลาต้นฉบับ':' · ไม่พบวันเวลาต้นฉบับ สามารถแก้ไขภายหลังได้'))}catch(e){say('อัปโหลดไม่สำเร็จ: '+f.name+'\n'+e.message)}}await loadFiles();if(skippedDuplicates)say('ข้าม '+skippedDuplicates+' ไฟล์ที่มีชื่อและขนาดตรงกับไฟล์ใน Google Drive อยู่แล้ว · ไม่มีการอัปโหลดซ้ำ');
 };
 async function loadFiles(){if(!accessToken)return;try{let q=encodeURIComponent("trashed=false and appProperties has { key='vvApp' and value='VideoVault' }");let d=await api('files?q='+q+'&pageSize=100&orderBy=name&fields=files(id,name,mimeType,size,createdTime,webViewLink,appProperties)');filesCache=d.files||[];render()}catch(e){say('โหลดรายการไม่สำเร็จ: '+e.message)}}
-function render(){let date=$('searchDate').value,time=$('hour').value,cam=$('filterCamera').value;let arr=filesCache.filter(f=>{let p=f.appProperties||{},d=parseStoredDate(p.sourceDate),local=d?dateToLocalInput(d):'';return (!date||(local&&local.startsWith(date)))&&(!time||(local&&local.slice(11,16)===time))&&(!cam||p.camera===cam)});$('list').innerHTML=arr.length?arr.map(f=>{let p=f.appProperties||{};return '<div class="item"><b>'+esc(f.name)+'</b><div class="muted">'+esc(displayStoredDate(p.sourceDate))+' · '+esc(p.sourceDateOrigin==='mp4_creation_time'?'อ่านจาก Metadata ต้นฉบับ':(p.sourceDateOrigin==='filename'?'อ่านจากชื่อไฟล์':(p.sourceDate?'แก้ไข/ระบุเอง':'รอระบุวันเวลา'))) +' · '+esc(p.camera||'ไม่ระบุกล้อง')+' · '+esc(f.mimeType)+'</div><div class="row"><button data-vv-action="play" data-file-id="'+esc(f.id)+'" data-screen="1">เล่นจอ 1</button><button class="secondary" data-vv-action="play" data-file-id="'+esc(f.id)+'" data-screen="2">เล่นจอ 2</button><button class="secondary" data-vv-action="edit" data-file-id="'+esc(f.id)+'">แก้ไขข้อมูล</button><a target="_blank" rel="noopener" href="https://drive.google.com/uc?id='+encodeURIComponent(f.id)+'&export=download">ดาวน์โหลด</a></div></div>'}).join(''):'ไม่พบวิดีโอที่ตรงกับเงื่อนไข';}
+function render(){let date=$('searchDate').value,time=$('hour').value,cam=$('filterCamera').value;let arr=filesCache.filter(f=>{let p=f.appProperties||{},d=parseStoredDate(p.sourceDate),local=d?dateToLocalInput(d):'';return (!date||(local&&local.startsWith(date)))&&(!time||(local&&local.slice(11,16)===time))&&(!cam||p.camera===cam)});$('list').innerHTML=arr.length?arr.map(f=>{let p=f.appProperties||{};return '<div class="item"><b>'+esc(f.name)+'</b><div class="muted">'+esc(displayStoredDate(p.sourceDate))+' · '+esc(p.sourceDateOrigin?.endsWith('_create_date')||p.sourceDateOrigin?.endsWith('_modify_date')?'อ่านจาก Metadata วิดีโอ ('+p.sourceDateOrigin+')':(p.sourceDateOrigin==='filename'?'อ่านจากชื่อไฟล์':(p.sourceDate?'แก้ไข/ระบุเอง':'รอระบุวันเวลา'))) +' · '+esc(p.camera||'ไม่ระบุกล้อง')+' · '+esc(f.mimeType)+'</div><div class="row"><button data-vv-action="play" data-file-id="'+esc(f.id)+'" data-screen="1">เล่นจอ 1</button><button class="secondary" data-vv-action="play" data-file-id="'+esc(f.id)+'" data-screen="2">เล่นจอ 2</button><button class="secondary" data-vv-action="edit" data-file-id="'+esc(f.id)+'">แก้ไขข้อมูล</button><a target="_blank" rel="noopener" href="https://drive.google.com/uc?id='+encodeURIComponent(f.id)+'&export=download">ดาวน์โหลด</a></div></div>'}).join(''):'ไม่พบวิดีโอที่ตรงกับเงื่อนไข';}
 window.playFile=async(id,n=1)=>{try{let r=await fetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media',{headers:{Authorization:'Bearer '+accessToken}});if(!r.ok)throw Error('อ่านไฟล์ไม่ได้');let blob=await r.blob(),url=URL.createObjectURL(blob),v=$(n===2?'v2':'v1');v.src=url;v.play().catch(()=>{});if(n===1)$('v1').dataset.file=id;else $('v2').dataset.file=id}catch(e){say('เปิดเล่นไม่สำเร็จ: '+e.message+' (ลองดาวน์โหลดไฟล์)')}};
 window.editFile=async id=>{let f=filesCache.find(x=>x.id===id),p=f?.appProperties||{};let d=parseStoredDate(p.sourceDate);let dt=prompt('แก้ไขวันเวลา (YYYY-MM-DDTHH:mm) หรือเว้นว่างหากยังไม่ทราบ',d?dateToLocalInput(d):'');if(dt===null)return;let cam=prompt('ประเภทกล้อง: front / rear / unknown',p.camera||'unknown');if(cam===null)return;try{let valid=dt.trim()===''?'':dt.trim();if(valid&&!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$/.test(valid))throw Error('รูปแบบวันเวลาไม่ถูกต้อง');await fetch('https://www.googleapis.com/drive/v3/files/'+id+'?fields=id',{method:'PATCH',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({appProperties:{...p,sourceDate:valid,camera:cam,sourceDateOrigin:valid?'manual':'unknown',sourceDateBasis:valid?'user_corrected':'not_found'}})}).then(async r=>{if(!r.ok)throw Error(await r.text())});say('แก้ไขข้อมูลแล้ว');await loadFiles()}catch(e){say('แก้ไขไม่สำเร็จ: '+e.message)}};
 $('refresh').onclick=loadFiles;$('searchDate').onchange=render;$('hour').onchange=render;$('filterCamera').onchange=render;
