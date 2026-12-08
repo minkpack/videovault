@@ -73,17 +73,17 @@ function vvInitClient(){
  return true;
 }
 async function vvHandleSession(session){
- const signout=document.getElementById('vvSignOut'),admin=document.getElementById('vvAdminPanel');
+ const signout=document.getElementById('vvSignOut'),admin=document.getElementById('vvAdminPanel'),driveConnect=document.getElementById('topConnect');
  vvCurrentUser=session?.user||null;
- if(!vvCurrentUser){vvCurrentAccess=null;document.querySelectorAll('.vv-locked').forEach(e=>e.classList.add('vv-locked'));if(signout)signout.hidden=true;if(admin)admin.hidden=true;vvSay('ยังไม่ได้เข้าสู่ระบบ · กรุณา Login ด้วย Google หรือ GitHub');return}
+ if(!vvCurrentUser){vvCurrentAccess=null;if(driveConnect)driveConnect.disabled=true;document.querySelectorAll('.vv-locked').forEach(e=>e.classList.add('vv-locked'));if(signout)signout.hidden=true;if(admin)admin.hidden=true;vvSay('ยังไม่ได้เข้าสู่ระบบ · กรุณา Login ด้วย Google หรือ GitHub');return}
  if(signout)signout.hidden=false;
  vvSay('ตรวจสอบสิทธิ์สมาชิก…');
  const {data,error}=await vvSupabase.from('vv_users').select('email,role,status').eq('user_id',vvCurrentUser.id).maybeSingle();
  if(error){vvSay('ตรวจสอบสิทธิ์ไม่สำเร็จ: '+error.message);return}
  vvCurrentAccess=data;
  if(!data){vvSay('ไม่พบข้อมูลสมาชิกในระบบ กรุณาติดต่อเจ้าของ VideoVault');return}
- if(data.status!=='approved'){document.querySelectorAll('.vv-locked').forEach(e=>e.classList.add('vv-locked'));if(admin)admin.hidden=true;vvSay(data.status==='blocked'?'บัญชีนี้ถูกระงับการใช้งาน':'บัญชีรอเจ้าของอนุมัติ · '+(data.email||''));return}
- document.querySelectorAll('.vv-locked').forEach(e=>e.classList.remove('vv-locked'));
+ if(data.status!=='approved'){if(driveConnect)driveConnect.disabled=true;document.querySelectorAll('.vv-locked').forEach(e=>e.classList.add('vv-locked'));if(admin)admin.hidden=true;vvSay(data.status==='blocked'?'บัญชีนี้ถูกระงับการใช้งาน':'บัญชีรอเจ้าของอนุมัติ · '+(data.email||''));return}
+ document.querySelectorAll('.vv-locked').forEach(e=>e.classList.remove('vv-locked'));if(driveConnect)driveConnect.disabled=false;
  vvSay('เข้าสู่ระบบแล้ว: '+(data.email||vvCurrentUser.email)+' · '+(data.role==='admin'?'Admin':'สมาชิกที่อนุมัติแล้ว'));
  if(data.role==='admin'){if(admin)admin.hidden=false;vvLoadMembers()}else if(admin)admin.hidden=true;
 }
