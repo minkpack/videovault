@@ -276,7 +276,24 @@ function render(){
  const ordered=[...dates.entries()].sort((a,b)=>a[0]==='ไม่ทราบวันที่'?1:b[0]==='ไม่ทราบวันที่'?-1:b[0].localeCompare(a[0]));
  $('list').innerHTML='<div class="muted">พบ '+arr.length+' ไฟล์</div>'+ordered.map(([day,groups])=>'<section class="vv-date-group"><h3>'+esc(day)+'</h3>'+[...groups.entries()].map(([camera,items])=>'<div class="vv-camera-group"><h4>'+esc(cameraNames[camera]||cameraNames.unknown)+' · '+items.length+' ไฟล์</h4>'+items.map(fileHtml).join('')+'</div>').join('')+'</section>').join('');
 }
-window.playFile=async(id,n=1)=>{try{let r=await fetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media',{headers:{Authorization:'Bearer '+accessToken}});if(!r.ok)throw Error('อ่านไฟล์ไม่ได้');let blob=await r.blob(),url=URL.createObjectURL(blob),v=$(n===2?'v2':'v1');v.src=url;v.play().catch(()=>{});if(n===1)$('v1').dataset.file=id;else $('v2').dataset.file=id}catch(e){say('เปิดเล่นไม่สำเร็จ: '+e.message+' (ลองดาวน์โหลดไฟล์)')}};
+const vvVideoUrls={v1:null,v2:null};
+window.playFile=async(id,n=1)=>{
+ const videoId=n===2?'v2':'v1',v=$(videoId),panel=v?.closest('.panel');
+ if(!accessToken){say('ยังไม่ได้เชื่อมต่อ Google Drive · กรุณาเชื่อมต่อใหม่ก่อนดูวิดีโอ');return}
+ if(!v){say('ไม่พบพื้นที่เล่นวิดีโอ');return}
+ say('กำลังโหลดวิดีโอจาก Google Drive…');
+ try{
+  const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?alt=media',{headers:{Authorization:'Bearer '+accessToken}});
+  if(!r.ok){let detail='';try{detail=await r.text()}catch(_){};throw Error('Google Drive ตอบกลับ '+r.status+(detail?': '+detail.slice(0,500):''))}
+  const blob=await r.blob();if(!blob.size)throw Error('ไฟล์วิดีโอว่างเปล่า');
+  if(vvVideoUrls[videoId])URL.revokeObjectURL(vvVideoUrls[videoId]);
+  const url=URL.createObjectURL(blob);vvVideoUrls[videoId]=url;
+  v.pause();v.removeAttribute('src');v.load();v.src=url;v.dataset.file=id;v.load();
+  if(panel){panel.scrollIntoView({behavior:'smooth',block:'start'})}
+  say('โหลดวิดีโอแล้ว · กำลังเปิดในหัวข้อดูวิดีโอ');
+  try{await v.play();say('กำลังเล่นวิดีโอในหัวข้อดูวิดีโอ')}catch(playError){say('โหลดวิดีโอแล้ว · กดปุ่มเล่นบนเครื่องเล่นในหัวข้อดูวิดีโอได้เลย ('+playError.message+')')}
+ }catch(e){console.error('เปิดวิดีโอไม่สำเร็จ',id,e);say('เปิดวิดีโอไม่สำเร็จ: '+e.message)}
+};
 window.editFile=async id=>{let f=filesCache.find(x=>x.id===id),p=f?.appProperties||{};let d=parseStoredDate(p.sourceDate);let dt=prompt('แก้ไขวันเวลา (YYYY-MM-DDTHH:mm) หรือเว้นว่างหากยังไม่ทราบ',d?dateToLocalInput(d):'');if(dt===null)return;let cam=prompt('ประเภทกล้อง: front / rear / unknown',p.camera||'unknown');if(cam===null)return;try{let valid=dt.trim()===''?'':dt.trim();if(valid&&!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$/.test(valid))throw Error('รูปแบบวันเวลาไม่ถูกต้อง');await fetch('https://www.googleapis.com/drive/v3/files/'+id+'?fields=id',{method:'PATCH',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({appProperties:{...p,sourceDate:valid,camera:cam,sourceDateOrigin:valid?'manual':'unknown',sourceDateBasis:valid?'user_corrected':'not_found'}})}).then(async r=>{if(!r.ok)throw Error(await r.text())});say('แก้ไขข้อมูลแล้ว');await loadFiles()}catch(e){say('แก้ไขไม่สำเร็จ: '+e.message)}};
 function clearSearch(){$('searchDate').value='';$('filterCamera').value='';$('searchNotifications').innerHTML='<div class="muted">🔔 ล้างการแจ้งเตือนการค้นหาเดิมแล้ว</div>';$('list').innerHTML='<div class="muted">ล้างผลการค้นหาแล้ว · เลือกวันที่เพื่อค้นหาใหม่</div>';say('ล้างเงื่อนไขและผลการค้นหาเดิมแล้ว · ข้อมูลวิดีโอใน Google Drive ไม่ถูกลบ')}
 async function backfillVideoDates(){
