@@ -172,6 +172,8 @@ function render(){
   return dateMatch&&(!cam||p.camera===cam);
  });
  arr.sort((a,b)=>String(b.appProperties?.sourceDate||'').localeCompare(String(a.appProperties?.sourceDate||''))||String(a.name||'').localeCompare(String(b.name||'')));
+ const notice=$('searchNotifications');
+ if(notice){notice.innerHTML=arr.length?'<div class="vv-notice-title">🔔 พบวิดีโอที่ตรงกับการค้นหา '+arr.length+' ไฟล์</div>'+arr.map(f=>'<div class="vv-notice-item"><span>'+esc(f.name)+'</span><button data-vv-action="play" data-file-id="'+esc(f.id)+'" data-screen="1">ดูวิดีโอ</button></div>').join(''):'<div class="muted">🔔 ไม่พบวิดีโอที่ตรงกับเงื่อนไขการค้นหา</div>';}
  if(!arr.length){$('list').innerHTML='ไม่พบวิดีโอที่ตรงกับเงื่อนไข';return}
  const cameraNames={front:'กล้องหน้า',rear:'กล้องหลัง',unknown:'ไม่ระบุ'};
  const dates=new Map();
