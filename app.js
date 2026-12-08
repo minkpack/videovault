@@ -245,34 +245,28 @@ window.playFile=async(id,n=1)=>{try{let r=await fetch('https://www.googleapis.co
 window.editFile=async id=>{let f=filesCache.find(x=>x.id===id),p=f?.appProperties||{};let d=parseStoredDate(p.sourceDate);let dt=prompt('แก้ไขวันเวลา (YYYY-MM-DDTHH:mm) หรือเว้นว่างหากยังไม่ทราบ',d?dateToLocalInput(d):'');if(dt===null)return;let cam=prompt('ประเภทกล้อง: front / rear / unknown',p.camera||'unknown');if(cam===null)return;try{let valid=dt.trim()===''?'':dt.trim();if(valid&&!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$/.test(valid))throw Error('รูปแบบวันเวลาไม่ถูกต้อง');await fetch('https://www.googleapis.com/drive/v3/files/'+id+'?fields=id',{method:'PATCH',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({appProperties:{...p,sourceDate:valid,camera:cam,sourceDateOrigin:valid?'manual':'unknown',sourceDateBasis:valid?'user_corrected':'not_found'}})}).then(async r=>{if(!r.ok)throw Error(await r.text())});say('แก้ไขข้อมูลแล้ว');await loadFiles()}catch(e){say('แก้ไขไม่สำเร็จ: '+e.message)}};
 function clearSearch(){$('searchDate').value='';$('filterCamera').value='';$('searchNotifications').innerHTML='<div class="muted">🔔 ล้างการแจ้งเตือนการค้นหาเดิมแล้ว</div>';$('list').innerHTML='<div class="muted">ล้างผลการค้นหาแล้ว · เลือกวันที่เพื่อค้นหาใหม่</div>';say('ล้างเงื่อนไขและผลการค้นหาเดิมแล้ว · ข้อมูลวิดีโอใน Google Drive ไม่ถูกลบ')}
 async function backfillVideoDates(){
- if(!accessToken)return say('กรุณาเชื่อมต่อ Google Drive ก่อนตรวจสอบวันที่');
- const candidates=filesCache.filter(f=>/\\.(mp4|mov)$/i.test(f.name||'')&&f.appProperties?.sourceDateOrigin!=='manual'&&f.appProperties?.sourceDateBasis!=='video_metadata');
- if(!candidates.length)return say('ไม่พบไฟล์ MP4/MOV เก่าที่ต้องตรวจสอบวันที่ · ไฟล์ TS ยังอ่าน metadata ไม่ได้');
- if(!confirm('จะตรวจสอบ metadata ภายในคลิปเก่า '+candidates.length+' ไฟล์ โดยดาวน์โหลดข้อมูลวิดีโอมาอ่านวันที่ แล้วบันทึกวันที่ที่พบกลับไปยัง Google Drive\\n\\nไฟล์วิดีโอจะไม่ถูกลบหรืออัปโหลดซ้ำ แต่การตรวจสอบอาจใช้เวลาและอินเทอร์เน็ตตามขนาดไฟล์\\n\\nดำเนินการต่อหรือไม่?'))return;
- const button=$('backfillDates');if(button)button.disabled=true;
- let updated=0,notFound=0,failed=0;
- try{
-  for(let i=0;i<candidates.length;i++){
-   const f=candidates[i];
-   try{
-    say('กำลังตรวจสอบวันที่คลิปเก่า '+(i+1)+'/'+candidates.length+': '+f.name);
-    const response=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(f.id)+'?alt=media',{headers:{Authorization:'Bearer '+accessToken}});
-    if(!response.ok)throw Error('อ่านไฟล์จาก Drive ไม่สำเร็จ ('+response.status+')');
-    const blob=await response.blob();
-    const file=new File([blob],f.name,{type:blob.type||f.mimeType||'video/mp4'});
-    const metadata=await readMp4DateMetadata(file);
-    if(!metadata){notFound++;continue}
-    const props={...(f.appProperties||{}),sourceDate:metadata.date,sourceDateOrigin:metadata.origin,sourceDateBasis:'video_metadata'};
-    const patch=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(f.id)+'?fields=id,appProperties',{method:'PATCH',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({appProperties:props})});
-    if(!patch.ok)throw Error('บันทึกวันที่กลับ Drive ไม่สำเร็จ ('+patch.status+')');
-    f.appProperties=props;updated++;
-   }catch(error){failed++;console.error('ตรวจสอบวันที่คลิปเก่าไม่สำเร็จ',f.name,error)}
-  }
- }finally{if(button)button.disabled=false}
- render();
- say('ตรวจสอบคลิปเก่าเสร็จแล้ว · ปรับปรุงวันที่ '+updated+' ไฟล์ · ไม่พบ metadata '+notFound+' ไฟล์ · ผิดพลาด '+failed+' ไฟล์ · ไฟล์ TS ไม่ได้ตรวจสอบ');
+ if(!accessToken)return {updated:0,notFound:0,failed:0,skipped:0};
+ const candidates=filesCache.filter(f=>/\.(mp4|mov)$/i.test(f.name||'')&&!parseStoredDate(f.appProperties?.sourceDate)&&f.appProperties?.sourceDateBasis!=='video_metadata');
+ let updated=0,notFound=0,failed=0,skipped=0;
+ for(let i=0;i<candidates.length;i++){
+  const f=candidates[i];
+  try{
+   say('กำลังตรวจสอบวันที่คลิปเก่า '+(i+1)+'/'+candidates.length+': '+f.name);
+   const response=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(f.id)+'?alt=media',{headers:{Authorization:'Bearer '+accessToken}});
+   if(!response.ok)throw Error('อ่านไฟล์จาก Drive ไม่สำเร็จ ('+response.status+')');
+   const blob=await response.blob();
+   const file=new File([blob],f.name,{type:blob.type||f.mimeType||'video/mp4'});
+   const metadata=await readMp4DateMetadata(file);
+   if(!metadata){notFound++;continue}
+   const props={...(f.appProperties||{}),sourceDate:metadata.date,sourceDateOrigin:metadata.origin,sourceDateBasis:'video_metadata'};
+   const patch=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(f.id)+'?fields=id,appProperties',{method:'PATCH',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({appProperties:props})});
+   if(!patch.ok)throw Error('บันทึกวันที่กลับ Drive ไม่สำเร็จ ('+patch.status+')');
+   f.appProperties=props;updated++;
+  }catch(error){failed++;console.error('ตรวจสอบวันที่คลิปเก่าไม่สำเร็จ',f.name,error)}
+ }
+ return {updated,notFound,failed,skipped,candidates:candidates.length};
 }
-$('clearSearch').onclick=clearSearch;$('refresh').onclick=()=>{if(!accessToken){say('กรุณาเชื่อมต่อ Google Drive ก่อนค้นหา');return}say('กำลังค้นหาวิดีโอจาก Google Drive…');loadFiles().then(ok=>{if(ok){render();say('ค้นหาเสร็จแล้ว · แสดงผลตามเงื่อนไขที่เลือก')}})};$('searchDate').onchange=render;$('filterCamera').onchange=render;
+$('clearSearch').onclick=clearSearch;$('refresh').onclick=async()=>{if(!accessToken){say('กรุณาเชื่อมต่อ Google Drive ก่อนค้นหา');return}say('กำลังค้นหาวิดีโอทั้งหมดจาก Google Drive…');const ok=await loadFiles();if(!ok)return;const result=await backfillVideoDates();render();say('ค้นหาเสร็จแล้ว · พบ '+filesCache.length+' ไฟล์ใน Drive · ตรวจสอบวันที่คลิปเก่าเพิ่ม '+result.updated+' ไฟล์ · ไม่พบ metadata '+result.notFound+' ไฟล์ · ผิดพลาด '+result.failed+' ไฟล์')};$('searchDate').onchange=render;$('filterCamera').onchange=render;
 $('single').onclick=()=>{$('pane2').style.display='none'};$('dual').onclick=()=>{$('pane2').style.display='block'};
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 initGoogle();
