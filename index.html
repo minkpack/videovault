@@ -6,15 +6,37 @@
 <title>VideoVault</title>
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0b1220;color:#edf2f7}*{box-sizing:border-box}body{margin:0}header{padding:22px max(18px,calc((100% - 1100px)/2));background:#111c2e;border-bottom:1px solid #263449}h1{margin:0;font-size:25px}header p{margin:6px 0 0;color:#aab8ca}.head-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.wrap{max-width:1100px;margin:auto;padding:20px}.panel{background:#121e30;border:1px solid #2a3a50;border-radius:14px;padding:16px;margin-bottom:16px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}button,input,select{font:inherit;border-radius:9px;border:1px solid #43536a;padding:10px;background:#0c1728;color:#edf2f7}button{background:#2463eb;border:0;font-weight:650;cursor:pointer}button.secondary{background:#34445c}button:disabled{opacity:.5;cursor:not-allowed}input[type=file]{max-width:100%}label{display:block;color:#b9c7d8;font-size:13px;margin:10px 0 5px}.grow{flex:1;min-width:170px}.muted{color:#9aabc0;font-size:13px}.videos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.videos video{width:100%;background:#000;border-radius:10px;max-height:360px}.item{padding:12px 0;border-bottom:1px solid #2a3a50}.item:last-child{border:0}.tag{font-size:12px;color:#9fc3ff}.status{margin-top:10px;color:#b8d4ff;white-space:pre-wrap}@media(max-width:650px){.videos{grid-template-columns:1fr}.wrap{padding:12px}}
+
+.vv-locked{display:none!important}.vv-auth-actions{display:flex;gap:8px;flex-wrap:wrap}.vv-auth-note{padding:10px;border:1px solid #43536a;border-radius:9px;margin-top:10px;color:#b9c7d8}.vv-member{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #2a3a50}.vv-member button{margin-left:5px}
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 <header><h1>🎞️ VideoVault</h1><p>คลังวิดีโอส่วนตัวบน Google Drive</p><div class="head-actions"><button id="topConnect">เชื่อมต่อ Google Drive</button><button id="appRefresh" class="secondary">รีเฟรชหน้าแอป</button></div><div id="status" class="status">ยังไม่ได้เชื่อมต่อ Google Drive</div></header>
 <main class="wrap">
+<section class="panel" id="vvAuthPanel">
+<h2>เข้าสู่ระบบ VideoVault</h2>
+<p class="muted">ลงชื่อเข้าใช้ด้วย Google หรือ GitHub บัญชีใหม่จะต้องรอเจ้าของอนุมัติก่อนเข้าใช้งานคลังวิดีโอ</p>
+<label for="vvSupabaseKey">Supabase Publishable key (หรือ anon key เดิม)</label>
+<input id="vvSupabaseKey" type="password" autocomplete="off" placeholder="วาง Publishable key จาก Supabase → Project Settings → API">
+<div class="vv-auth-actions" style="margin-top:10px">
+<button id="vvSaveConfig">บันทึกการเชื่อมต่อ</button>
+<button id="vvGoogleLogin" class="secondary">เข้าสู่ระบบด้วย Google</button>
+<button id="vvGithubLogin" class="secondary">เข้าสู่ระบบด้วย GitHub</button>
+<button id="vvEmailLogin" class="secondary">ส่งลิงก์เข้าอีเมล</button>
+</div>
+<div id="vvAuthStatus" class="vv-auth-note">ยังไม่ได้ตั้งค่า Supabase</div>
+<div class="vv-auth-actions" style="margin-top:10px"><button id="vvSignOut" class="secondary" hidden>ออกจากระบบ</button></div>
+<div id="vvAdminPanel" hidden>
+<hr style="border-color:#2a3a50;margin:18px 0">
+<h3>จัดการสมาชิก (Admin)</h3>
+<div id="vvMembers" class="muted">กำลังโหลดรายชื่อสมาชิก…</div>
+</div>
+</section>
 
-<section class="panel">
+<section class="panel vv-locked">
 <h2>เพิ่มวิดีโอ</h2>
 <div class="row"><input id="files" type="file" accept="video/mp4,.mp4,video/mp2t,.ts" multiple></div>
 <div class="row">
@@ -24,20 +46,79 @@
 <p class="muted">หมายเหตุ: MP4 จะอ่านเวลา creation time ในกล่อง mvhd หากมีข้อมูล ส่วน TS ไม่มีมาตรฐานเวลาเริ่มบันทึกที่เชื่อถือได้ในทุกไฟล์ จึงอาจต้องใช้ชื่อไฟล์หรือแก้ไขภายหลัง</p>
 <button id="upload">อัปโหลดไป Google Drive</button>
 </section>
-<section class="panel">
+<section class="panel vv-locked">
 <div class="row"><h2 class="grow">คลังวิดีโอ</h2><button id="refresh" class="secondary">รีเฟรช</button></div>
 <div class="row"><div class="grow"><label>ค้นหาวันที่/เวลา</label><input id="searchDate" type="date"></div><div class="grow"><label>ช่วงเวลาเริ่มต้น</label><input id="hour" type="time" value="00:00"></div><div class="grow"><label>กล้อง</label><select id="filterCamera"><option value="">ทุกกล้อง</option><option value="front">กล้องหน้า</option><option value="rear">กล้องหลัง</option><option value="unknown">ไม่ระบุ</option></select></div></div>
 <div id="list" class="muted">เชื่อมต่อ Google Drive เพื่อโหลดรายการวิดีโอ</div>
 </section>
-<section class="panel">
+<section class="panel vv-locked">
 <h2>เล่นวิดีโอ</h2><div class="row"><button id="single" class="secondary">เล่นจอเดียว</button><button id="dual" class="secondary">เล่นสองจอ</button></div>
 <div class="videos"><div><div class="tag">กล้องหน้า / วิดีโอ A</div><video id="v1" controls playsinline></video></div><div id="pane2"><div class="tag">กล้องหลัง / วิดีโอ B</div><video id="v2" controls playsinline></video></div></div>
 <p class="muted">เลือกวิดีโอจากรายการด้านล่างเพื่อเปิดเล่น ระบบจับคู่ตามวันเวลาและป้ายกำกับกล้องที่บันทึกไว้</p>
 </section>
-<section class="panel"><h2>การเก็บรักษา 60 วัน</h2><p class="muted">การลบถาวรอัตโนมัติยังไม่เปิดใช้งานในรุ่นนี้ เพื่อป้องกันการลบผิดพลาดและเพราะ GitHub Pages ไม่มีงานเบื้องหลังตามเวลา ต้องตั้งค่า scheduled backend ที่มีสิทธิ์ Google Drive ก่อน โดยควรมีถังพัก/ช่วงกู้คืน 7 วัน และไม่ลบไฟล์ที่ไม่มีวันต้นฉบับที่เชื่อถือได้</p></section>
+<section class="panel vv-locked"><h2>การเก็บรักษา 60 วัน</h2><p class="muted">การลบถาวรอัตโนมัติยังไม่เปิดใช้งานในรุ่นนี้ เพื่อป้องกันการลบผิดพลาดและเพราะ GitHub Pages ไม่มีงานเบื้องหลังตามเวลา ต้องตั้งค่า scheduled backend ที่มีสิทธิ์ Google Drive ก่อน โดยควรมีถังพัก/ช่วงกู้คืน 7 วัน และไม่ลบไฟล์ที่ไม่มีวันต้นฉบับที่เชื่อถือได้</p></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);let tokenClient=null,accessToken=null,filesCache=[];
+
+const VV_SUPABASE_URL='https://tpzyblmvdvbsecelmlag.supabase.co';
+let vvSupabase=null,vvCurrentUser=null,vvCurrentAccess=null;
+const vvSay=t=>{const e=document.getElementById('vvAuthStatus');if(e)e.textContent=t};
+function vvInitClient(){
+ const key=localStorage.getItem('vvSupabasePublishableKey');
+ if(!key||!window.supabase?.createClient){vvSay('กรุณาวาง Supabase Publishable key แล้วกดบันทึกการเชื่อมต่อ');return false}
+ vvSupabase=window.supabase.createClient(VV_SUPABASE_URL,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ vvSupabase.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>vvHandleSession(session),0)});
+ vvSupabase.auth.getSession().then(({data,error})=>{if(error)vvSay('อ่านสถานะ Login ไม่สำเร็จ: '+error.message);else vvHandleSession(data.session)});
+ return true;
+}
+async function vvHandleSession(session){
+ const signout=document.getElementById('vvSignOut'),admin=document.getElementById('vvAdminPanel');
+ vvCurrentUser=session?.user||null;
+ if(!vvCurrentUser){vvCurrentAccess=null;document.querySelectorAll('.vv-locked').forEach(e=>e.classList.add('vv-locked'));if(signout)signout.hidden=true;if(admin)admin.hidden=true;vvSay('ยังไม่ได้เข้าสู่ระบบ · กรุณา Login ด้วย Google หรือ GitHub');return}
+ if(signout)signout.hidden=false;
+ vvSay('ตรวจสอบสิทธิ์สมาชิก…');
+ const {data,error}=await vvSupabase.from('vv_users').select('email,role,status').eq('user_id',vvCurrentUser.id).maybeSingle();
+ if(error){vvSay('ตรวจสอบสิทธิ์ไม่สำเร็จ: '+error.message);return}
+ vvCurrentAccess=data;
+ if(!data){vvSay('ไม่พบข้อมูลสมาชิกในระบบ กรุณาติดต่อเจ้าของ VideoVault');return}
+ if(data.status!=='approved'){document.querySelectorAll('.vv-locked').forEach(e=>e.classList.add('vv-locked'));if(admin)admin.hidden=true;vvSay(data.status==='blocked'?'บัญชีนี้ถูกระงับการใช้งาน':'บัญชีรอเจ้าของอนุมัติ · '+(data.email||''));return}
+ document.querySelectorAll('.vv-locked').forEach(e=>e.classList.remove('vv-locked'));
+ vvSay('เข้าสู่ระบบแล้ว: '+(data.email||vvCurrentUser.email)+' · '+(data.role==='admin'?'Admin':'สมาชิกที่อนุมัติแล้ว'));
+ if(data.role==='admin'){if(admin)admin.hidden=false;vvLoadMembers()}else if(admin)admin.hidden=true;
+}
+async function vvSaveConfig(){
+ const key=document.getElementById('vvSupabaseKey').value.trim();
+ if(!key){vvSay('กรุณาวาง Publishable key ก่อน');return}
+ localStorage.setItem('vvSupabasePublishableKey',key);
+ if(vvInitClient())vvSay('บันทึกการเชื่อมต่อแล้ว · กำลังตรวจสอบ Session');
+}
+async function vvOAuth(provider){
+ if(!vvSupabase&&!vvInitClient())return;
+ const {error}=await vvSupabase.auth.signInWithOAuth({provider,options:{redirectTo:location.origin+location.pathname}});
+ if(error)vvSay('เข้าสู่ระบบไม่สำเร็จ: '+error.message);
+}
+async function vvEmailLogin(){
+ if(!vvSupabase&&!vvInitClient())return;
+ const email=prompt('กรอกอีเมลเพื่อรับลิงก์เข้าสู่ระบบ');if(!email)return;
+ const {error}=await vvSupabase.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:location.origin+location.pathname}});
+ vvSay(error?'ส่งลิงก์ไม่สำเร็จ: '+error.message:'ส่งลิงก์เข้าสู่ระบบไปที่ '+email+' แล้ว กรุณาตรวจสอบอีเมล');
+}
+async function vvSignOut(){if(vvSupabase)await vvSupabase.auth.signOut()}
+async function vvLoadMembers(){
+ const box=document.getElementById('vvMembers');if(!box||!vvSupabase)return;
+ const {data,error}=await vvSupabase.from('vv_users').select('user_id,email,role,status,created_at').order('created_at',{ascending:false});
+ if(error){box.textContent='โหลดรายชื่อไม่สำเร็จ: '+error.message;return}
+ if(!data?.length){box.textContent='ยังไม่มีสมาชิก';return}
+ box.innerHTML=data.map(u=>'<div class="vv-member"><div><b>'+esc(u.email)+'</b><div class="muted">'+esc(u.role)+' · '+esc(u.status)+'</div></div><div>'+(u.user_id===vvCurrentUser.id?'<span class="muted">บัญชีของคุณ</span>':(u.status==='approved'?'<button class="secondary" onclick="vvSetMemberStatus(\''+u.user_id+'\',\'blocked\')">ระงับ</button>':'<button onclick="vvSetMemberStatus(\''+u.user_id+'\',\'approved\')">อนุมัติ</button><button class="secondary" onclick="vvSetMemberStatus(\''+u.user_id+'\',\'blocked\')">ระงับ</button>'))+'</div></div>').join('');
+}
+window.vvSetMemberStatus=async(id,status)=>{
+ if(!vvSupabase||vvCurrentAccess?.role!=='admin'||id===vvCurrentUser.id)return;
+ const {error}=await vvSupabase.from('vv_users').update({status,approved_at:status==='approved'?new Date().toISOString():null,approved_by:vvCurrentUser.id,updated_at:new Date().toISOString()}).eq('user_id',id);
+ if(error){vvSay('เปลี่ยนสถานะไม่สำเร็จ: '+error.message);return}
+ vvSay('อัปเดตสถานะสมาชิกแล้ว');vvLoadMembers();
+};
+
 const say=t=>$('status').textContent=t;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function parseNameDate(name){let m=name.match(/(20\d{2})[-_]?([01]\d)[-_]?([0-3]\d)[ _T-]?([0-2]\d)[-_:]?([0-5]\d)(?:[-_:]?([0-5]\d))?/);if(!m)return '';let y=+m[1],mo=+m[2],day=+m[3],hh=+m[4],mm=+m[5],ss=+(m[6]||0);let d=new Date(y,mo-1,day,hh,mm,ss);if(d.getFullYear()!==y||d.getMonth()!==mo-1||d.getDate()!==day||d.getHours()!==hh||d.getMinutes()!==mm||d.getSeconds()!==ss)return '';return m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5]+':'+(m[6]||'00')}
@@ -81,6 +162,14 @@ async function connectDrive(){
  if(!initGoogle()){setTimeout(connectDrive,500);return}
  tokenClient.requestAccessToken({prompt:''});
 }
+document.getElementById('vvSaveConfig').onclick=vvSaveConfig;
+document.getElementById('vvGoogleLogin').onclick=()=>vvOAuth('google');
+document.getElementById('vvGithubLogin').onclick=()=>vvOAuth('github');
+document.getElementById('vvEmailLogin').onclick=vvEmailLogin;
+document.getElementById('vvSignOut').onclick=vvSignOut;
+const vvSavedKey=localStorage.getItem('vvSupabasePublishableKey');if(vvSavedKey)document.getElementById('vvSupabaseKey').value=vvSavedKey;
+if(vvSavedKey)vvInitClient();
+
 $('topConnect').onclick=connectDrive;
 $('appRefresh').onclick=async()=>{say('กำลังตรวจสอบอัปเดตแอป…');try{const reg=await navigator.serviceWorker?.getRegistration();if(reg)await reg.update()}catch(e){console.warn('ตรวจสอบ Service Worker update ไม่สำเร็จ',e)}if(accessToken){say('กำลังรีเฟรชรายการจาก Google Drive…');await loadFiles();if($('status').textContent.startsWith('โหลดรายการไม่สำเร็จ'))return;say('รีเฟรชข้อมูลแล้ว · ยังคงการเชื่อมต่อ Google Drive ไว้')}else{say('ตรวจสอบอัปเดตแอปแล้ว · ยังไม่มีการเชื่อมต่อ Google Drive ในหน้านี้ กรุณากด “เชื่อมต่อ Google Drive” เพื่อโหลดรายการ')} };
 async function api(path,opts={}){let r=await fetch('https://www.googleapis.com/drive/v3/'+path,{...opts,headers:{Authorization:'Bearer '+accessToken,...opts.headers}});if(!r.ok)throw Error(await r.text());return r.status===204?null:r.json()}
