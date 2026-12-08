@@ -151,6 +151,8 @@ document.addEventListener('click',event=>{
  const action=button.dataset.vvAction;
  if(action==='member-status')vvSetMemberStatus(button.dataset.userId,button.dataset.status);
  else if(action==='play')playFile(button.dataset.fileId,Number(button.dataset.screen)||1);
+ else if(action==='pick-screen'){const slot=Number(button.dataset.screen);vvPickedVideos[slot]=button.dataset.fileId;render();}
+ else if(action==='play-pair')playVideoPair();
  else if(action==='edit')editFile(button.dataset.fileId);
 });
 document.getElementById('vvGoogleLogin').onclick=()=>vvOAuth();
@@ -248,6 +250,7 @@ $('upload').onclick=async()=>{
  alert(summary);
 };
 async function loadFiles(){if(!accessToken)return false;try{let q=encodeURIComponent("trashed=false and (mimeType contains 'video/' or name contains '.ts' or name contains '.TS')");let all=[],pageToken='';do{let page=await api('files?q='+q+'&pageSize=1000&orderBy=name&fields=nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,webViewLink,appProperties)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):''));all.push(...(page.files||[]));pageToken=page.nextPageToken||''}while(pageToken);filesCache=all;render();return true}catch(e){say('โหลดรายการไม่สำเร็จ: '+e.message);return false}}
+let vvPickedVideos={1:null,2:null};
 function render(){
  const date=$('searchDate').value,cam=$('filterCamera').value;
  const arr=filesCache.filter(f=>{
@@ -258,7 +261,11 @@ function render(){
  });
  arr.sort((a,b)=>String(b.appProperties?.sourceDate||'').localeCompare(String(a.appProperties?.sourceDate||''))||String(a.name||'').localeCompare(String(b.name||'')));
  const notice=$('searchNotifications');
- if(notice){notice.innerHTML=arr.length?'<div class="vv-notice-title">🔔 พบวิดีโอที่ตรงกับการค้นหา '+arr.length+' ไฟล์</div>'+arr.map(f=>'<div class="vv-notice-item"><span>'+esc(f.name)+'</span><button data-vv-action="play" data-file-id="'+esc(f.id)+'" data-screen="1">ดูวิดีโอ</button></div>').join(''):'<div class="muted">🔔 ไม่พบวิดีโอที่ตรงกับเงื่อนไขการค้นหา</div>';}
+ if(notice){
+  if(!arr.length){vvPickedVideos={1:null,2:null};notice.innerHTML='<div class="muted">🔔 ไม่พบวิดีโอที่ตรงกับเงื่อนไขการค้นหา</div>';}
+  else if(arr.length<=2){notice.innerHTML='<div class="vv-notice-title">🔔 พบวิดีโอ '+arr.length+' ไฟล์ · '+(arr.length===1?'เปิดในจอเดียวอัตโนมัติ':'เปิดแสดง 2 จออัตโนมัติ')+'</div>'+arr.map((f,i)=>'<div class="vv-notice-item"><span>'+esc(f.name)+'</span><button data-vv-action="play" data-file-id="'+esc(f.id)+'" data-screen="'+(i+1)+'">เปิดจอ '+(i+1)+'</button></div>').join('');}
+  else {notice.innerHTML='<div class="vv-notice-title">🔔 พบวิดีโอ '+arr.length+' ไฟล์ · เลือก 2 คลิปเพื่อดูพร้อมกัน</div>'+arr.map(f=>'<div class="vv-pick-item"><span>'+esc(f.name)+'</span><div class="vv-pick-actions"><button class="secondary" data-vv-action="pick-screen" data-file-id="'+esc(f.id)+'" data-screen="1">'+(vvPickedVideos[1]===f.id?'✓ เลือกจอ 1':'เลือกจอ 1')+'</button><button class="secondary" data-vv-action="pick-screen" data-file-id="'+esc(f.id)+'" data-screen="2">'+(vvPickedVideos[2]===f.id?'✓ เลือกจอ 2':'เลือกจอ 2')+'</button></div></div>').join('')+'<div class="vv-pair-footer"><div class="muted">จอ 1: '+esc(arr.find(f=>f.id===vvPickedVideos[1])?.name||'ยังไม่ได้เลือก')+'<br>จอ 2: '+esc(arr.find(f=>f.id===vvPickedVideos[2])?.name||'ยังไม่ได้เลือก')+'</div><button data-vv-action="play-pair" '+(!vvPickedVideos[1]||!vvPickedVideos[2]||vvPickedVideos[1]===vvPickedVideos[2]?'disabled':'')+'>เล่น 2 จอพร้อมกัน</button></div>';}
+ }
  if(!arr.length){$('list').innerHTML='ไม่พบวิดีโอที่ตรงกับเงื่อนไข';return}
  const cameraNames={front:'กล้องหน้า',rear:'กล้องหลัง',unknown:'ไม่ระบุ'};
  const dates=new Map();
@@ -277,6 +284,27 @@ function render(){
  $('list').innerHTML='<div class="muted">พบ '+arr.length+' ไฟล์</div>'+ordered.map(([day,groups])=>'<section class="vv-date-group"><h3>'+esc(day)+'</h3>'+[...groups.entries()].map(([camera,items])=>'<div class="vv-camera-group"><h4>'+esc(cameraNames[camera]||cameraNames.unknown)+' · '+items.length+' ไฟล์</h4>'+items.map(fileHtml).join('')+'</div>').join('')+'</section>').join('');
 }
 const vvVideoUrls={v1:null,v2:null};
+async function loadVideoIntoPlayer(id,n){
+ const videoId=n===2?'v2':'v1',v=$(videoId);
+ const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?alt=media',{headers:{Authorization:'Bearer '+accessToken}});
+ if(!r.ok){let detail='';try{detail=await r.text()}catch(_){};throw Error('อ่านไฟล์ '+id+' ไม่สำเร็จ ('+r.status+'): '+detail.slice(0,350))}
+ const blob=await r.blob();if(!blob.size)throw Error('ไฟล์วิดีโอว่างเปล่า');
+ if(vvVideoUrls[videoId])URL.revokeObjectURL(vvVideoUrls[videoId]);
+ const url=URL.createObjectURL(blob);vvVideoUrls[videoId]=url;v.pause();v.removeAttribute('src');v.load();v.src=url;v.dataset.file=id;v.load();return v;
+}
+async function playVideoPair(){
+ if(!accessToken){say('กรุณาเชื่อมต่อ Google Drive ก่อน');return}
+ if(!vvPickedVideos[1]||!vvPickedVideos[2]||vvPickedVideos[1]===vvPickedVideos[2])return;
+ say('กำลังโหลดวิดีโอ 2 ไฟล์…');
+ try{
+  const [v1,v2]=await Promise.all([loadVideoIntoPlayer(vvPickedVideos[1],1),loadVideoIntoPlayer(vvPickedVideos[2],2)]);
+  $('pane2').style.display='block';document.querySelector('.videos')?.scrollIntoView({behavior:'smooth',block:'start'});
+  const results=await Promise.allSettled([v1.play(),v2.play()]);
+  if(results.every(x=>x.status==='fulfilled'))say('กำลังเล่นวิดีโอ 2 จอพร้อมกัน');
+  else say('โหลดวิดีโอทั้ง 2 จอแล้ว · หากไม่เริ่มเล่นอัตโนมัติ ให้กด ▶ บนแต่ละจอ (ข้อจำกัดการเล่นอัตโนมัติของมือถือ)');
+ }catch(e){console.error('โหลดวิดีโอคู่ไม่สำเร็จ',e);say('เปิดวิดีโอ 2 จอไม่สำเร็จ: '+e.message)}
+}
+
 window.playFile=async(id,n=1)=>{
  const videoId=n===2?'v2':'v1',v=$(videoId),panel=v?.closest('.panel');
  if(!accessToken){say('ยังไม่ได้เชื่อมต่อ Google Drive · กรุณาเชื่อมต่อใหม่ก่อนดูวิดีโอ');return}
@@ -318,7 +346,7 @@ async function backfillVideoDates(){
  }
  return {updated,notFound,failed,skipped,candidates:candidates.length};
 }
-$('clearSearch').onclick=clearSearch;$('refresh').onclick=async()=>{if(!accessToken){say('กรุณาเชื่อมต่อ Google Drive ก่อนค้นหา');return}say('กำลังค้นหาวิดีโอทั้งหมดจาก Google Drive…');const ok=await loadFiles();if(!ok)return;const result=await backfillVideoDates();render();say('ค้นหาเสร็จแล้ว · พบ '+filesCache.length+' ไฟล์ใน Drive · ตรวจสอบวันที่คลิปเก่าเพิ่ม '+result.updated+' ไฟล์ · ไม่พบ metadata '+result.notFound+' ไฟล์ · ผิดพลาด '+result.failed+' ไฟล์')};$('searchDate').onchange=render;$('filterCamera').onchange=render;
+$('clearSearch').onclick=clearSearch;$('refresh').onclick=async()=>{if(!accessToken){say('กรุณาเชื่อมต่อ Google Drive ก่อนค้นหา');return}say('กำลังค้นหาวิดีโอทั้งหมดจาก Google Drive…');const ok=await loadFiles();if(!ok)return;const result=await backfillVideoDates();render();const matches=filesCache.filter(f=>{const p=f.appProperties||{},d=parseStoredDate(p.sourceDate),day=d?dateToLocalInput(d).slice(0,10):'';return (!$('searchDate').value||day===$('searchDate').value)&&(!$('filterCamera').value||p.camera===$('filterCamera').value)}).sort((a,b)=>String(b.appProperties?.sourceDate||'').localeCompare(String(a.appProperties?.sourceDate||'')));say('ค้นหาเสร็จแล้ว · พบ '+matches.length+' ไฟล์ที่ตรงเงื่อนไข · ตรวจสอบวันที่คลิปเก่าเพิ่ม '+result.updated+' ไฟล์ · ไม่พบ metadata '+result.notFound+' ไฟล์ · ผิดพลาด '+result.failed+' ไฟล์');if(matches.length===1){vvPickedVideos={1:matches[0].id,2:null};try{await playFile(matches[0].id,1)}catch(e){}}else if(matches.length===2){vvPickedVideos={1:matches[0].id,2:matches[1].id};await playVideoPair()}};$('searchDate').onchange=()=>{vvPickedVideos={1:null,2:null};render()};$('filterCamera').onchange=()=>{vvPickedVideos={1:null,2:null};render()};
 $('single').onclick=()=>{$('pane2').style.display='none'};$('dual').onclick=()=>{$('pane2').style.display='block'};
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 initGoogle();
