@@ -60,7 +60,7 @@
 const $=id=>document.getElementById(id);let tokenClient=null,accessToken=null,filesCache=[];
 
 const VV_SUPABASE_URL='https://tpzyblmvdvbsecelmlag.supabase.co';
-let vvSupabase=null,vvCurrentUser=null,vvCurrentAccess=null;
+let vvSupabase=null,vvCurrentUser=null,vvCurrentAccess=null,vvSessionRun=0;
 const vvSay=t=>{const e=document.getElementById('vvAuthStatus');if(e)e.textContent=t};
 let vvSdkPromise=null;
 async function vvEnsureSdk(){
@@ -78,8 +78,10 @@ async function vvInitClient(){
  if(!key){vvSay('กรุณาวาง Supabase Publishable key');return false}
  try{await vvEnsureSdk()}catch(e){vvSay(e.message);return false}
  if(vvSupabase)return true;
- vvSupabase=window.supabase.createClient(VV_SUPABASE_URL,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
- vvSupabase.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>vvHandleSession(session),0)});
+ // Use PKCE so the callback returns a short-lived code instead of credentials in the URL fragment.
+ vvSupabase=window.supabase.createClient(VV_SUPABASE_URL,key,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ // Supabase initializes and detects the callback automatically. INITIAL_SESSION is handled by getSession below.
+ vvSupabase.auth.onAuthStateChange((event,session)=>{if(event==='INITIAL_SESSION')return;setTimeout(()=>vvHandleSession(session),0)});
  const sessionCheck=await Promise.race([vvSupabase.auth.getSession(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('หมดเวลารอ Supabase Session (12 วินาที) · ตรวจสอบอินเทอร์เน็ตหรือการตั้งค่า Supabase URL')),12000))]);
  const {data,error}=sessionCheck;
  if(error){vvSay('อ่านสถานะ Login ไม่สำเร็จ: '+error.message);return false}
@@ -87,12 +89,14 @@ async function vvInitClient(){
  return true;
 }
 async function vvHandleSession(session){
+ const run=++vvSessionRun;
  const signout=document.getElementById('vvSignOut'),admin=document.getElementById('vvAdminPanel'),driveConnect=document.getElementById('topConnect');
  vvCurrentUser=session?.user||null;
  if(!vvCurrentUser){vvCurrentAccess=null;if(driveConnect)driveConnect.disabled=true;document.querySelectorAll('.vv-locked').forEach(e=>e.classList.add('vv-locked'));if(signout)signout.hidden=true;if(admin)admin.hidden=true;vvSay('ยังไม่ได้เข้าสู่ระบบ · กรุณาเข้าสู่ระบบด้วย Google');return}
  if(signout)signout.hidden=false;
  vvSay('ตรวจสอบสิทธิ์สมาชิก…');
  const {data,error}=await vvSupabase.from('vv_users').select('email,role,status').eq('user_id',vvCurrentUser.id).maybeSingle();
+ if(run!==vvSessionRun)return;
  if(error){vvSay('ตรวจสอบสิทธิ์ไม่สำเร็จ: '+error.message);return}
  vvCurrentAccess=data;
  if(!data){vvSay('ไม่พบข้อมูลสมาชิกในระบบ กรุณาติดต่อเจ้าของ VideoVault');return}
@@ -111,7 +115,7 @@ async function vvSaveConfig(){
 }
 async function vvOAuth(){
  if(!vvSupabase&&!await vvInitClient())return;
- const {error}=await vvSupabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
+ const {error}=await vvSupabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:'https://minkpack.github.io/videovault/'}});
  if(error)vvSay('เข้าสู่ระบบไม่สำเร็จ: '+error.message);
 }
 async function vvEmailLogin(){
