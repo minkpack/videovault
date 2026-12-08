@@ -18,14 +18,12 @@
 <main class="wrap">
 <section class="panel" id="vvAuthPanel">
 <h2>เข้าสู่ระบบ VideoVault</h2>
-<p class="muted">ลงชื่อเข้าใช้ด้วย Google หรือ GitHub บัญชีใหม่จะต้องรอเจ้าของอนุมัติก่อนเข้าใช้งานคลังวิดีโอ</p>
+<p class="muted">ลงชื่อเข้าใช้ด้วยบัญชี Google เท่านั้น บัญชีใหม่จะต้องรอเจ้าของอนุมัติก่อนเข้าใช้งานคลังวิดีโอ</p>
 <label for="vvSupabaseKey">Supabase Publishable key (หรือ anon key เดิม)</label>
 <input id="vvSupabaseKey" type="password" autocomplete="off" placeholder="วาง Publishable key จาก Supabase → Project Settings → API">
 <div class="vv-auth-actions" style="margin-top:10px">
 <button id="vvSaveConfig">บันทึกการเชื่อมต่อ</button>
 <button id="vvGoogleLogin" class="secondary">เข้าสู่ระบบด้วย Google</button>
-<button id="vvGithubLogin" class="secondary">เข้าสู่ระบบด้วย GitHub</button>
-<button id="vvEmailLogin" class="secondary">ส่งลิงก์เข้าอีเมล</button>
 </div>
 <div id="vvAuthStatus" class="vv-auth-note">ยังไม่ได้ตั้งค่า Supabase</div>
 <div class="vv-auth-actions" style="margin-top:10px"><button id="vvSignOut" class="secondary" hidden>ออกจากระบบ</button></div>
@@ -91,7 +89,7 @@ async function vvInitClient(){
 async function vvHandleSession(session){
  const signout=document.getElementById('vvSignOut'),admin=document.getElementById('vvAdminPanel'),driveConnect=document.getElementById('topConnect');
  vvCurrentUser=session?.user||null;
- if(!vvCurrentUser){vvCurrentAccess=null;if(driveConnect)driveConnect.disabled=true;document.querySelectorAll('.vv-locked').forEach(e=>e.classList.add('vv-locked'));if(signout)signout.hidden=true;if(admin)admin.hidden=true;vvSay('ยังไม่ได้เข้าสู่ระบบ · กรุณา Login ด้วย Google หรือ GitHub');return}
+ if(!vvCurrentUser){vvCurrentAccess=null;if(driveConnect)driveConnect.disabled=true;document.querySelectorAll('.vv-locked').forEach(e=>e.classList.add('vv-locked'));if(signout)signout.hidden=true;if(admin)admin.hidden=true;vvSay('ยังไม่ได้เข้าสู่ระบบ · กรุณาเข้าสู่ระบบด้วย Google');return}
  if(signout)signout.hidden=false;
  vvSay('ตรวจสอบสิทธิ์สมาชิก…');
  const {data,error}=await vvSupabase.from('vv_users').select('email,role,status').eq('user_id',vvCurrentUser.id).maybeSingle();
@@ -109,11 +107,11 @@ async function vvSaveConfig(){
  localStorage.setItem('vvSupabasePublishableKey',key);
  vvSay('บันทึก Key แล้ว · กำลังเชื่อมต่อ Supabase…');
  const ok=await vvInitClient();
- if(ok)vvSay('เชื่อมต่อ Supabase สำเร็จ · '+(vvCurrentUser?'ตรวจสอบบัญชีแล้ว':'ยังไม่ได้เข้าสู่ระบบ · กรุณา Login ด้วย Google หรือ GitHub'));
+ if(ok)vvSay('เชื่อมต่อ Supabase สำเร็จ · '+(vvCurrentUser?'ตรวจสอบบัญชีแล้ว':'ยังไม่ได้เข้าสู่ระบบ · กรุณาเข้าสู่ระบบด้วย Google'));
 }
-async function vvOAuth(provider){
+async function vvOAuth(){
  if(!vvSupabase&&!await vvInitClient())return;
- const {error}=await vvSupabase.auth.signInWithOAuth({provider,options:{redirectTo:location.origin+location.pathname}});
+ const {error}=await vvSupabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
  if(error)vvSay('เข้าสู่ระบบไม่สำเร็จ: '+error.message);
 }
 async function vvEmailLogin(){
@@ -181,9 +179,7 @@ async function connectDrive(){
  tokenClient.requestAccessToken({prompt:''});
 }
 document.getElementById('vvSaveConfig').onclick=vvSaveConfig;
-document.getElementById('vvGoogleLogin').onclick=()=>vvOAuth('google');
-document.getElementById('vvGithubLogin').onclick=()=>vvOAuth('github');
-document.getElementById('vvEmailLogin').onclick=vvEmailLogin;
+document.getElementById('vvGoogleLogin').onclick=()=>vvOAuth();
 document.getElementById('vvSignOut').onclick=vvSignOut;
 const vvSavedKey=localStorage.getItem('vvSupabasePublishableKey');if(vvSavedKey)document.getElementById('vvSupabaseKey').value=vvSavedKey;
 if(vvSavedKey)vvInitClient();
