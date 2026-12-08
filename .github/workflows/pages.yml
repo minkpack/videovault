@@ -31,7 +31,7 @@ jobs:
           import json, os
           key = os.environ["SUPABASE_PUBLISHABLE_KEY"]
           with open("vv-config.js", "w", encoding="utf-8") as f:
-              f.write("window.VV_CONFIG = " + json.dumps({"supabasePublishableKey": key}) + ";\\n")
+              f.write("window.VV_CONFIG = " + json.dumps({"supabasePublishableKey": key}) + ";\n")
           PY
       - name: Configure Pages
         uses: actions/configure-pages@v5
