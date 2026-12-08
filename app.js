@@ -166,7 +166,7 @@ function localDateTimeValue(iso){const d=parseStoredDate(iso);if(!d)return '';co
 function renderUploadDateReview(){
  const box=$('uploadDateReview');if(!box)return;
  if(!uploadDateChecks.length){box.innerHTML='';return}
- box.innerHTML='<div class="vv-notice-title">ตรวจสอบวันที่ก่อนอัปโหลด</div>'+uploadDateChecks.map((x,i)=>'<div class="vv-upload-date-row"><b>'+esc(x.file.name)+'</b>'+(x.metadata?'<div class="muted">พบวันที่จาก metadata: '+esc(displayStoredDate(x.metadata.date))+'</div>':'<div class="muted">⚠️ ไม่พบวันที่ชัดเจน กรุณากรอกวันและเวลาก่อนอัปโหลด</div><label for="uploadDate_'+i+'">วันที่และเวลาของคลิป</label><input id="uploadDate_'+i+'" type="datetime-local" value="'+esc(x.manualValue||'')+'" required>')+'</div>').join('');
+ box.innerHTML='<div class="vv-notice-title">ตรวจสอบวันที่ก่อนอัปโหลด</div>'+uploadDateChecks.map((x,i)=>'<div class="vv-upload-date-row"><b>'+esc(x.file.name)+'</b>'+(x.metadata?'<div class="muted">พบวันที่จาก metadata: '+esc(displayStoredDate(x.metadata.date))+'</div>':'<div class="muted">⚠️ ไม่พบวันที่ชัดเจน กรุณากรอกวันและเวลาก่อนอัปโหลด</div><label for="uploadDate_'+i+'">วันที่และเวลาของคลิป</label><input id="uploadDate_'+i+'" type="date" value="'+esc(x.manualValue||'')+'" required>')+'</div>').join('');
 }
 $('files').addEventListener('change',async()=>{
  const selected=[...$('files').files];uploadDateChecks=[];renderUploadDateReview();
@@ -187,7 +187,7 @@ $('upload').onclick=async()=>{
  if(!accessToken)return say('กรุณาเชื่อมต่อ Google Drive ก่อน');
  let chosen=[...$('files').files];if(!chosen.length)return say('กรุณาเลือกไฟล์');
  if(!await loadFiles())return say('โหลดรายการเดิมไม่สำเร็จ จึงหยุดอัปโหลดเพื่อป้องกันไฟล์ซ้ำ');
- for(const x of uploadDateChecks){if(!x.metadata){const field=$('uploadDate_'+uploadDateChecks.indexOf(x));x.manualValue=field?.value||'';if(!x.manualValue){say('กรุณากรอกวันและเวลาของคลิปที่แจ้งเตือนว่าวันที่ไม่ชัดเจนให้ครบก่อนอัปโหลด');field?.focus();return}const parsed=new Date(x.manualValue);if(Number.isNaN(parsed.getTime())){say('วันและเวลาที่กรอกไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง');field?.focus();return}}}
+ for(const x of uploadDateChecks){if(!x.metadata){const field=$('uploadDate_'+uploadDateChecks.indexOf(x));x.manualValue=field?.value||'';if(!x.manualValue){say('กรุณากรอกวันและเวลาของคลิปที่แจ้งเตือนว่าวันที่ไม่ชัดเจนให้ครบก่อนอัปโหลด');field?.focus();return}const parsed=new Date(x.manualValue+'T12:00:00');if(Number.isNaN(parsed.getTime())){say('วันและเวลาที่กรอกไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง');field?.focus();return}}}
  let succeeded=0,failed=[],skippedDuplicates=0;const button=$('upload');button.disabled=true;
  try{
   for(const f of chosen){try{
@@ -196,7 +196,7 @@ $('upload').onclick=async()=>{
    say('กำลังอัปโหลด '+(succeeded+failed.length+1)+'/'+chosen.length+': '+f.name);
    let check=uploadDateChecks.find(x=>x.file===f);
    if(!check){let metadata=await readMp4DateMetadata(f);check={file:f,metadata,manualValue:''}}
-   let dt=check.metadata?.date||new Date(check.manualValue).toISOString();
+   let dt=check.metadata?.date||new Date(check.manualValue+'T12:00:00').toISOString();
    let origin=check.metadata?.origin||'manual';
    let mime=f.name.toLowerCase().endsWith('.ts')?'video/mp2t':(f.type||'video/mp4');
    let meta={name:f.name,mimeType:mime,appProperties:{vvApp:'VideoVault',camera:$('camera').value,sourceDate:dt,sourceDateOrigin:origin,sourceDateBasis:check.metadata?'video_metadata':'user_corrected'}};
