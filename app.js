@@ -183,39 +183,69 @@ $('files').addEventListener('change',async()=>{
  else say('ตรวจสอบวันที่จาก metadata ครบแล้ว · พร้อมอัปโหลด');
 });
 $('clearUpload').onclick=()=>{const picker=$('files');if(picker)picker.value='';const camera=$('camera');if(camera)camera.value='front';uploadDateChecks=[];renderUploadDateReview();say('ล้างไฟล์ที่เลือกแล้ว · พร้อมเลือกคลิปใหม่');};
-$('upload').onclick=async()=>{
- if(!accessToken)return say('กรุณาเชื่อมต่อ Google Drive ก่อน');
- let chosen=[...$('files').files];if(!chosen.length)return say('กรุณาเลือกไฟล์');
- if(!await loadFiles())return say('โหลดรายการเดิมไม่สำเร็จ จึงหยุดอัปโหลดเพื่อป้องกันไฟล์ซ้ำ');
- for(const x of uploadDateChecks){if(!x.metadata){const field=$('uploadDate_'+uploadDateChecks.indexOf(x));x.manualValue=field?.value||'';if(!x.manualValue){say('กรุณากรอกวันและเวลาของคลิปที่แจ้งเตือนว่าวันที่ไม่ชัดเจนให้ครบก่อนอัปโหลด');field?.focus();return}const parsed=new Date(x.manualValue+'T12:00:00');if(Number.isNaN(parsed.getTime())){say('วันและเวลาที่กรอกไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง');field?.focus();return}}}
- let succeeded=0,failed=[],skippedDuplicates=0;const button=$('upload');button.disabled=true;
+async function uploadToDriveResumable(meta,file,mime){
+ const init=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,appProperties',{
+  method:'POST',
+  headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':mime,'X-Upload-Content-Length':String(file.size)},
+  body:JSON.stringify(meta)
+ });
+ if(!init.ok)throw Error('เริ่มส่งไฟล์ไม่สำเร็จ ('+init.status+'): '+(await init.text()).slice(0,1200));
+ const sessionUrl=init.headers.get('Location');
+ if(!sessionUrl)throw Error('Google Drive ไม่ส่ง URL สำหรับอัปโหลดกลับมา (ตรวจสอบสิทธิ์หรือ CORS)');
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15*60*1000);
  try{
-  for(const f of chosen){try{
-   const duplicate=filesCache.find(x=>x.name===f.name&&Number(x.size)===f.size);
-   if(duplicate){skippedDuplicates++;say('พบไฟล์ที่เคยอัปโหลดแล้ว จึงข้ามไฟล์นี้: '+f.name);continue}
-   say('กำลังอัปโหลด '+(succeeded+failed.length+1)+'/'+chosen.length+': '+f.name);
-   let check=uploadDateChecks.find(x=>x.file===f);
-   if(!check){let metadata=await readMp4DateMetadata(f);check={file:f,metadata,manualValue:''}}
-   let dt=check.metadata?.date||new Date(check.manualValue+'T12:00:00').toISOString();
-   let origin=check.metadata?.origin||'manual';
-   let mime=f.name.toLowerCase().endsWith('.ts')?'video/mp2t':(f.type||'video/mp4');
-   let meta={name:f.name,mimeType:mime,appProperties:{vvApp:'VideoVault',camera:$('camera').value,sourceDate:dt,sourceDateOrigin:origin,sourceDateBasis:check.metadata?'video_metadata':'user_corrected'}};
-   let boundary='vv_'+Date.now();
-   let body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+boundary+'\r\nContent-Type: '+mime+'\r\n\r\n',f,'\r\n--'+boundary+'--']);
-   let res=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,appProperties',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'multipart/related; boundary='+boundary},body});
-   if(!res.ok)throw Error(await res.text());
-   const uploaded=await res.json();filesCache.push({id:uploaded.id,name:uploaded.name,size:String(f.size),mimeType:uploaded.mimeType,appProperties:uploaded.appProperties||meta.appProperties});succeeded++;render();
-  }catch(e){failed.push(f.name+': '+e.message);console.error('Upload failed',f.name,e)}}
- }finally{button.disabled=false;$('files').value='';uploadDateChecks=[];renderUploadDateReview()}
- const refreshed=await loadFiles();let summary='';
- if(failed.length===0&&succeeded>0)summary='อัปโหลดสำเร็จ '+succeeded+' ไฟล์';
- else if(succeeded===0&&failed.length>0)summary='อัปโหลดไม่สำเร็จ '+failed.length+' ไฟล์';
- else if(succeeded>0&&failed.length>0)summary='อัปโหลดเสร็จบางส่วน · สำเร็จ '+succeeded+' ไฟล์ · ไม่สำเร็จ '+failed.length+' ไฟล์';
- else summary='ไม่มีไฟล์ใหม่ที่อัปโหลด';
+  const response=await fetch(sessionUrl,{method:'PUT',headers:{'Content-Type':mime},body:file,signal:controller.signal});
+  if(!response.ok)throw Error('ส่งไฟล์ไม่สำเร็จ ('+response.status+'): '+(await response.text()).slice(0,1200));
+  return await response.json();
+ }catch(error){
+  if(error.name==='AbortError')throw Error('หมดเวลารออัปโหลดเกิน 15 นาที');
+  throw error;
+ }finally{clearTimeout(timer)}
+}
+$('upload').onclick=async()=>{
+ say('รับคำสั่งอัปโหลดแล้ว · กำลังตรวจสอบการเชื่อมต่อ…');
+ if(!accessToken){say('ยังไม่มีการเชื่อมต่อ Google Drive · กรุณากดเชื่อมต่อ Google Drive ก่อน');return}
+ const chosen=[...$('files').files];if(!chosen.length){say('กรุณาเลือกไฟล์ก่อนอัปโหลด');return}
+ const button=$('upload');button.disabled=true;
+ let succeeded=0,failed=[],skippedDuplicates=0,refreshed=false;
+ try{
+  say('กำลังตรวจสอบรายการใน Google Drive…');
+  if(!await loadFiles())throw Error('โหลดรายการเดิมจาก Drive ไม่สำเร็จ จึงหยุดอัปโหลดเพื่อป้องกันไฟล์ซ้ำ');
+  for(const x of uploadDateChecks){
+   if(!x.metadata){
+    const field=$('uploadDate_'+uploadDateChecks.indexOf(x));x.manualValue=field?.value||'';
+    if(!x.manualValue){field?.focus();throw Error('กรุณากรอกวันที่ของคลิป '+x.file.name+' ก่อนอัปโหลด')}
+    if(Number.isNaN(new Date(x.manualValue+'T12:00:00').getTime())){field?.focus();throw Error('วันที่ของคลิป '+x.file.name+' ไม่ถูกต้อง')}
+   }
+  }
+  for(let i=0;i<chosen.length;i++){
+   const file=chosen[i];
+   try{
+    const duplicate=filesCache.find(x=>x.name===file.name&&Number(x.size)===file.size);
+    if(duplicate){skippedDuplicates++;say('ข้ามไฟล์ที่มีชื่อและขนาดตรงกับไฟล์เดิม ('+(i+1)+'/'+chosen.length+'): '+file.name);continue}
+    let check=uploadDateChecks.find(x=>x.file===file);
+    if(!check){const metadata=await readMp4DateMetadata(file);check={file,metadata,manualValue:''}}
+    const dt=check.metadata?.date||(check.manualValue?new Date(check.manualValue+'T12:00:00').toISOString():'');
+    if(!dt)throw Error('ไม่พบวันที่ต้นฉบับ กรุณาเลือกไฟล์ใหม่และกรอกวันที่');
+    const origin=check.metadata?.origin||'manual';
+    const mime=file.name.toLowerCase().endsWith('.ts')?'video/mp2t':(file.type||'video/mp4');
+    const meta={name:file.name,mimeType:mime,appProperties:{vvApp:'VideoVault',camera:$('camera').value,sourceDate:dt,sourceDateOrigin:origin,sourceDateBasis:check.metadata?'video_metadata':'user_corrected'}};
+    say('กำลังอัปโหลด '+(i+1)+'/'+chosen.length+': '+file.name+' · '+(file.size/1024/1024).toFixed(1)+' MB');
+    const uploaded=await uploadToDriveResumable(meta,file,mime);
+    filesCache.push({id:uploaded.id,name:uploaded.name,size:String(file.size),mimeType:uploaded.mimeType,appProperties:uploaded.appProperties||meta.appProperties});
+    succeeded++;render();
+    say('อัปโหลดสำเร็จ '+succeeded+'/'+chosen.length+' ไฟล์ · '+file.name);
+   }catch(error){failed.push(file.name+': '+error.message);console.error('Upload failed',file.name,error)}
+  }
+ }catch(error){failed.push(error.message);console.error('Upload process failed',error)}
+ finally{button.disabled=false;$('files').value='';uploadDateChecks=[];renderUploadDateReview()}
+ if(accessToken)refreshed=await loadFiles();
+ let summary=failed.length===0&&succeeded>0?'อัปโหลดสำเร็จ '+succeeded+' ไฟล์':succeeded===0&&failed.length?'อัปโหลดไม่สำเร็จ '+failed.length+' รายการ':succeeded>0?'อัปโหลดเสร็จบางส่วน · สำเร็จ '+succeeded+' ไฟล์ · ไม่สำเร็จ '+failed.length+' รายการ':'ไม่มีไฟล์ใหม่ที่อัปโหลด';
  if(skippedDuplicates)summary+=' · ข้ามไฟล์ซ้ำ '+skippedDuplicates+' ไฟล์';
- if(failed.length)summary+=' · รายละเอียด: '+failed.join(' | ');
- if(!refreshed)summary+=' · โหลดรายการหลังอัปโหลดไม่สำเร็จ กรุณากดค้นหาอีกครั้ง';
+ if(failed.length)summary+='\nรายละเอียด: '+failed.join('\n');
+ if(!refreshed)summary+='\nโหลดรายการจาก Drive หลังอัปโหลดไม่สำเร็จ';
  say(summary);
+ alert(summary);
 };
 async function loadFiles(){if(!accessToken)return false;try{let q=encodeURIComponent("trashed=false and (mimeType contains 'video/' or name contains '.ts' or name contains '.TS')");let all=[],pageToken='';do{let page=await api('files?q='+q+'&pageSize=1000&orderBy=name&fields=nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,webViewLink,appProperties)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):''));all.push(...(page.files||[]));pageToken=page.nextPageToken||''}while(pageToken);filesCache=all;render();return true}catch(e){say('โหลดรายการไม่สำเร็จ: '+e.message);return false}}
 function render(){
