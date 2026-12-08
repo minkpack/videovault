@@ -78,10 +78,20 @@ async function vvInitClient(){
  if(!key){vvSay('กรุณาวาง Supabase Publishable key');return false}
  try{await vvEnsureSdk()}catch(e){vvSay(e.message);return false}
  if(vvSupabase)return true;
- // Use PKCE so the callback returns a short-lived code instead of credentials in the URL fragment.
- vvSupabase=window.supabase.createClient(VV_SUPABASE_URL,key,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
- // Supabase initializes and detects the callback automatically. INITIAL_SESSION is handled by getSession below.
- vvSupabase.auth.onAuthStateChange((event,session)=>{if(event==='INITIAL_SESSION')return;setTimeout(()=>vvHandleSession(session),0)});
+ // Handle the PKCE callback explicitly so OAuth exchange errors are visible to the user.
+ vvSupabase=window.supabase.createClient(VV_SUPABASE_URL,key,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+ vvSupabase.auth.onAuthStateChange((event,session)=>{if(event!=='INITIAL_SESSION')setTimeout(()=>vvHandleSession(session),0)});
+ const callbackUrl=new URL(window.location.href);
+ const oauthError=callbackUrl.searchParams.get('error_description')||callbackUrl.searchParams.get('error');
+ if(oauthError){vvSay('Google Login ส่งกลับข้อผิดพลาด: '+oauthError);callbackUrl.searchParams.delete('error');callbackUrl.searchParams.delete('error_description');callbackUrl.searchParams.delete('error_code');history.replaceState({},document.title,callbackUrl.pathname+callbackUrl.search+callbackUrl.hash);return false}
+ const authCode=callbackUrl.searchParams.get('code');
+ if(authCode){
+  vvSay('ได้รับรหัสจาก Google แล้ว · กำลังยืนยัน Session…');
+  const exchange=await Promise.race([vvSupabase.auth.exchangeCodeForSession(authCode),new Promise((_,reject)=>setTimeout(()=>reject(new Error('หมดเวลารอแลก OAuth code (15 วินาที)')),15000))]);
+  if(exchange.error){vvSay('ยืนยัน Google Login ไม่สำเร็จ: '+exchange.error.message);return false}
+  callbackUrl.searchParams.delete('code');
+  history.replaceState({},document.title,callbackUrl.pathname+callbackUrl.search+callbackUrl.hash);
+ }
  const sessionCheck=await Promise.race([vvSupabase.auth.getSession(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('หมดเวลารอ Supabase Session (12 วินาที) · ตรวจสอบอินเทอร์เน็ตหรือการตั้งค่า Supabase URL')),12000))]);
  const {data,error}=sessionCheck;
  if(error){vvSay('อ่านสถานะ Login ไม่สำเร็จ: '+error.message);return false}
