@@ -6,7 +6,7 @@ self.addEventListener('fetch',e=>{
  if(e.request.method!=='GET')return;
  const u=new URL(e.request.url);if(u.origin!==location.origin)return;
  const isPage=e.request.mode==='navigate'||u.pathname.endsWith('.html')||u.pathname.endsWith('/');
- const isAppAsset=/\\.(js|css)$/.test(u.pathname)||u.pathname.endsWith('vv-config.js');
+ const isAppAsset=/\.(js|css)$/.test(u.pathname)||u.pathname.endsWith('vv-config.js');
  if(isPage||isAppAsset){
   e.respondWith(fetch(e.request,{cache:'no-store'}).then(res=>{if(res.ok){const copy=res.clone();caches.open(CACHE).then(c=>c.put(e.request,copy))}return res}).catch(()=>caches.match(e.request).then(hit=>hit||(isPage?caches.match('./index.html'):Promise.reject(new Error('Offline and no cached app asset'))))));
   return;
