@@ -284,6 +284,7 @@ function render(){
  $('list').innerHTML='<div class="muted">พบ '+arr.length+' ไฟล์</div>'+ordered.map(([day,groups])=>'<section class="vv-date-group"><h3>'+esc(day)+'</h3>'+[...groups.entries()].map(([camera,items])=>'<div class="vv-camera-group"><h4>'+esc(cameraNames[camera]||cameraNames.unknown)+' · '+items.length+' ไฟล์</h4>'+items.map(fileHtml).join('')+'</div>').join('')+'</section>').join('');
 }
 const vvVideoUrls={v1:null,v2:null};
+const vvMpegPlayers={v1:null,v2:null};
 function videoMimeFor(file,blob){
  const declared=String(file?.mimeType||blob?.type||'').toLowerCase();
  if(declared.startsWith('video/'))return declared;
@@ -293,17 +294,25 @@ function videoMimeFor(file,blob){
  if(name.endsWith('.ts'))return 'video/mp2t';
  return 'video/mp4';
 }
-function waitVideoReady(v){
+function waitVideoReady(v,player){
  if(v.readyState>=1)return Promise.resolve();
  return new Promise((resolve,reject)=>{
   let done=false;
-  const finish=(err)=>{if(done)return;done=true;clearTimeout(timer);v.removeEventListener('loadedmetadata',loaded);v.removeEventListener('error',failed);err?reject(err):resolve()};
+  const finish=err=>{if(done)return;done=true;clearTimeout(timer);v.removeEventListener('loadedmetadata',loaded);v.removeEventListener('error',failed);if(player&&window.mpegts)player.off(mpegts.Events.ERROR,playerError);err?reject(err):resolve()};
   const loaded=()=>finish();
-  const failed=()=>{const e=v.error;finish(Error('เบราว์เซอร์อ่านวิดีโอไม่ได้ (MediaError '+(e?.code||'ไม่ทราบ')+') · อาจเป็น codec ที่อุปกรณ์ไม่รองรับ'))};
-  const timer=setTimeout(()=>finish(Error('รอข้อมูลวิดีโอนานเกินไป · ตรวจสอบไฟล์หรือการเชื่อมต่อ Google Drive')),20000);
+  const failed=()=>{const e=v.error;finish(Error('เบราว์เซอร์ถอดรหัสวิดีโอไม่ได้ (MediaError '+(e?.code||'ไม่ทราบ')+') · codec อาจไม่รองรับ'))};
+  const playerError=(type,detail,info)=>finish(Error('ตัวเล่น MPEG-TS แจ้งข้อผิดพลาด: '+[type,detail,info?.code].filter(Boolean).join(' / ')));
+  const timer=setTimeout(()=>finish(Error('รอข้อมูลวิดีโอนานเกินไป · ไฟล์อาจเสียหรือ codec ไม่รองรับ')),30000);
   v.addEventListener('loadedmetadata',loaded,{once:true});
   v.addEventListener('error',failed,{once:true});
+  if(player&&window.mpegts)player.on(mpegts.Events.ERROR,playerError);
  });
+}
+function clearVideoPlayer(videoId){
+ const v=$(videoId),player=vvMpegPlayers[videoId];
+ if(player){try{player.pause();player.unload();player.detachMediaElement();player.destroy()}catch(e){console.warn('destroy MPEG-TS player',e)}vvMpegPlayers[videoId]=null}
+ if(v){v.pause();v.removeAttribute('src');v.load()}
+ if(vvVideoUrls[videoId]){URL.revokeObjectURL(vvVideoUrls[videoId]);vvVideoUrls[videoId]=null}
 }
 async function loadVideoIntoPlayer(id,n){
  const videoId=n===2?'v2':'v1',v=$(videoId);
@@ -312,15 +321,25 @@ async function loadVideoIntoPlayer(id,n){
  if(!r.ok){let detail='';try{detail=await r.text()}catch(_){};throw Error('อ่านไฟล์จาก Google Drive ไม่สำเร็จ ('+r.status+'): '+detail.slice(0,500))}
  const raw=await r.blob();
  if(!raw.size)throw Error('ไฟล์วิดีโอว่างเปล่า');
- const mime=videoMimeFor(file,raw);
- const blob=raw.type===mime?raw:new Blob([raw],{type:mime});
- if(vvVideoUrls[videoId])URL.revokeObjectURL(vvVideoUrls[videoId]);
- const url=URL.createObjectURL(blob);
+ clearVideoPlayer(videoId);
+ v.setAttribute('playsinline','');v.setAttribute('controls','');v.preload='metadata';v.dataset.file=id;
+ const url=URL.createObjectURL(raw);
  vvVideoUrls[videoId]=url;
- v.pause();v.removeAttribute('src');v.load();
- v.setAttribute('playsinline','');v.setAttribute('controls','');v.preload='metadata';
- v.src=url;v.dataset.file=id;v.load();
- await waitVideoReady(v);
+ const isTs=String(file.name||'').toLowerCase().endsWith('.ts')||String(file.mimeType||'').toLowerCase()==='video/mp2t';
+ if(isTs){
+  if(!window.mpegts||!mpegts.isSupported())throw Error('เบราว์เซอร์นี้ไม่รองรับ Media Source Extensions ที่จำเป็นสำหรับเล่นไฟล์ TS');
+  const player=mpegts.createPlayer({type:'mpegts',url,isLive:false},{enableWorker:false,lazyLoad:false,stashInitialSize:128*1024});
+  vvMpegPlayers[videoId]=player;
+  player.attachMediaElement(v);
+  player.load();
+  await waitVideoReady(v,player);
+ }else{
+  const mime=videoMimeFor(file,raw);
+  const blob=raw.type===mime?raw:new Blob([raw],{type:mime});
+  if(blob!==raw){URL.revokeObjectURL(url);const fixedUrl=URL.createObjectURL(blob);vvVideoUrls[videoId]=fixedUrl;v.src=fixedUrl}else v.src=url;
+  v.load();
+  await waitVideoReady(v,null);
+ }
  return v;
 }
 async function tryPlayVideo(v){
