@@ -201,7 +201,7 @@ $('upload').onclick=async()=>{
    let mime=f.name.toLowerCase().endsWith('.ts')?'video/mp2t':(f.type||'video/mp4');
    let meta={name:f.name,mimeType:mime,appProperties:{vvApp:'VideoVault',camera:$('camera').value,sourceDate:dt,sourceDateOrigin:origin,sourceDateBasis:check.metadata?'video_metadata':'user_corrected'}};
    let boundary='vv_'+Date.now();
-   let body=new Blob(['--'+boundary+'\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n'+JSON.stringify(meta)+'\\r\\n--'+boundary+'\\r\\nContent-Type: '+mime+'\\r\\n\\r\\n',f,'\\r\\n--'+boundary+'--']);
+   let body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+boundary+'\r\nContent-Type: '+mime+'\r\n\r\n',f,'\r\n--'+boundary+'--']);
    let res=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,appProperties',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'multipart/related; boundary='+boundary},body});
    if(!res.ok)throw Error(await res.text());
    const uploaded=await res.json();filesCache.push({id:uploaded.id,name:uploaded.name,size:String(f.size),mimeType:uploaded.mimeType,appProperties:uploaded.appProperties||meta.appProperties});succeeded++;render();
