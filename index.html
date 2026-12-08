@@ -11,6 +11,7 @@
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
+<script src="./vv-config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -19,10 +20,7 @@
 <section class="panel" id="vvAuthPanel">
 <h2>เข้าสู่ระบบ VideoVault</h2>
 <p class="muted">ลงชื่อเข้าใช้ด้วยบัญชี Google เท่านั้น บัญชีใหม่จะต้องรอเจ้าของอนุมัติก่อนเข้าใช้งานคลังวิดีโอ</p>
-<label for="vvSupabaseKey">Supabase Publishable key (หรือ anon key เดิม)</label>
-<input id="vvSupabaseKey" type="password" autocomplete="off" placeholder="วาง Publishable key จาก Supabase → Project Settings → API">
 <div class="vv-auth-actions" style="margin-top:10px">
-<button id="vvSaveConfig">บันทึกการเชื่อมต่อ</button>
 <button id="vvGoogleLogin" class="secondary">เข้าสู่ระบบด้วย Google</button>
 </div>
 <div id="vvAuthStatus" class="vv-auth-note">ยังไม่ได้ตั้งค่า Supabase</div>
@@ -74,8 +72,8 @@ async function vvEnsureSdk(){
  return vvSdkPromise;
 }
 async function vvInitClient(){
- const key=localStorage.getItem('vvSupabasePublishableKey');
- if(!key){vvSay('กรุณาวาง Supabase Publishable key');return false}
+ const key=window.VV_CONFIG?.supabasePublishableKey||'';
+ if(!key){vvSay('ยังไม่ได้ตั้งค่า Supabase Publishable key ใน GitHub Repository Variables');return false}
  try{await vvEnsureSdk()}catch(e){vvSay(e.message);return false}
  if(vvSupabase)return true;
  // Handle the PKCE callback explicitly so OAuth exchange errors are visible to the user.
@@ -114,14 +112,6 @@ async function vvHandleSession(session){
  document.querySelectorAll('.vv-locked').forEach(e=>e.classList.remove('vv-locked'));if(driveConnect)driveConnect.disabled=false;
  vvSay('เข้าสู่ระบบแล้ว: '+(data.email||vvCurrentUser.email)+' · '+(data.role==='admin'?'Admin':'สมาชิกที่อนุมัติแล้ว'));
  if(data.role==='admin'){if(admin)admin.hidden=false;vvLoadMembers()}else if(admin)admin.hidden=true;
-}
-async function vvSaveConfig(){
- const key=document.getElementById('vvSupabaseKey').value.trim();
- if(!key){vvSay('กรุณาวาง Publishable key ก่อน');return}
- localStorage.setItem('vvSupabasePublishableKey',key);
- vvSay('บันทึก Key แล้ว · กำลังเชื่อมต่อ Supabase…');
- const ok=await vvInitClient();
- if(ok)vvSay('เชื่อมต่อ Supabase สำเร็จ · '+(vvCurrentUser?'ตรวจสอบบัญชีแล้ว':'ยังไม่ได้เข้าสู่ระบบ · กรุณาเข้าสู่ระบบด้วย Google'));
 }
 async function vvOAuth(){
  if(!vvSupabase&&!await vvInitClient())return;
@@ -192,11 +182,9 @@ async function connectDrive(){
  if(!initGoogle()){setTimeout(connectDrive,500);return}
  tokenClient.requestAccessToken({prompt:''});
 }
-document.getElementById('vvSaveConfig').onclick=vvSaveConfig;
 document.getElementById('vvGoogleLogin').onclick=()=>vvOAuth();
 document.getElementById('vvSignOut').onclick=vvSignOut;
-const vvSavedKey=localStorage.getItem('vvSupabasePublishableKey');if(vvSavedKey)document.getElementById('vvSupabaseKey').value=vvSavedKey;
-if(vvSavedKey)vvInitClient();
+if(window.VV_CONFIG?.supabasePublishableKey)vvInitClient();else vvSay('รอการตั้งค่า Supabase Publishable key จากผู้ดูแลระบบ');
 
 $('topConnect').onclick=connectDrive;
 $('appRefresh').onclick=async()=>{say('กำลังตรวจสอบอัปเดตแอป…');try{const reg=await navigator.serviceWorker?.getRegistration();if(reg)await reg.update()}catch(e){console.warn('ตรวจสอบ Service Worker update ไม่สำเร็จ',e)}if(accessToken){say('กำลังรีเฟรชรายการจาก Google Drive…');await loadFiles();if($('status').textContent.startsWith('โหลดรายการไม่สำเร็จ'))return;say('รีเฟรชข้อมูลแล้ว · ยังคงการเชื่อมต่อ Google Drive ไว้')}else{say('ตรวจสอบอัปเดตแอปแล้ว · ยังไม่มีการเชื่อมต่อ Google Drive ในหน้านี้ กรุณากด “เชื่อมต่อ Google Drive” เพื่อโหลดรายการ')} };
