@@ -263,6 +263,8 @@ function render(){
   return date!==null&&dateMatch&&(!cam||p.camera===cam);
  });
  arr.sort((a,b)=>String(b.appProperties?.sourceDate||'').localeCompare(String(a.appProperties?.sourceDate||''))||String(a.name||'').localeCompare(String(b.name||'')));
+ const visibleFiles=vvShowAllFoundFiles?arr:arr.slice(0,3);
+ const moreButton=arr.length>3?'<div class="vv-pair-footer"><button class="secondary" data-vv-action="toggle-found-files">'+(vvShowAllFoundFiles?'ย่อรายการ':'ดูไฟล์ทั้งหมด ('+arr.length+' ไฟล์)')+'</button></div>':'';
  const notice=$('searchNotifications');
  if(notice){
   if(!arr.length){vvPickedVideos={1:null,2:null};notice.innerHTML='<div class="muted">🔔 ไม่พบวิดีโอที่ตรงกับเงื่อนไขการค้นหา</div>';}
@@ -272,7 +274,7 @@ function render(){
  if(!arr.length){$('list').innerHTML='ไม่พบวิดีโอที่ตรงกับเงื่อนไข';return}
  const cameraNames={front:'กล้องหน้า',rear:'กล้องหลัง',unknown:'ไม่ระบุ'};
  const dates=new Map();
- for(const f of arr){
+ for(const f of visibleFiles){
   const p=f.appProperties||{},parsed=parseStoredDate(p.sourceDate),key=parsed?dateToLocalInput(parsed).slice(0,10):'ไม่ทราบวันที่';
   if(!dates.has(key))dates.set(key,new Map());
   const camera=p.camera||'unknown',groups=dates.get(key);
@@ -284,7 +286,7 @@ function render(){
   return '<div class="item"><b>'+esc(f.name)+'</b><div class="muted">วันเวลาวิดีโอ: '+esc(displayStoredDate(p.sourceDate))+' · '+esc(sourceDateLabel(p.sourceDateOrigin))+'</div><div class="muted">กล้อง: '+esc(cameraNames[p.camera]||cameraNames.unknown)+' · '+esc(f.mimeType)+'</div><div class="row"><button data-vv-action="play" data-file-id="'+esc(f.id)+'" data-screen="1">เล่นจอ 1</button><button class="secondary" data-vv-action="play" data-file-id="'+esc(f.id)+'" data-screen="2">เล่นจอ 2</button><button class="secondary" data-vv-action="edit" data-file-id="'+esc(f.id)+'">แก้ไขข้อมูล</button><a target="_blank" rel="noopener" href="https://drive.google.com/uc?id='+encodeURIComponent(f.id)+'&export=download">ดาวน์โหลด</a></div></div>';
  };
  const ordered=[...dates.entries()].sort((a,b)=>a[0]==='ไม่ทราบวันที่'?1:b[0]==='ไม่ทราบวันที่'?-1:b[0].localeCompare(a[0]));
- $('list').innerHTML='<div class="muted">พบ '+arr.length+' ไฟล์</div>'+ordered.map(([day,groups])=>'<section class="vv-date-group"><h3>'+esc(day)+'</h3>'+[...groups.entries()].map(([camera,items])=>'<div class="vv-camera-group"><h4>'+esc(cameraNames[camera]||cameraNames.unknown)+' · '+items.length+' ไฟล์</h4>'+items.map(fileHtml).join('')+'</div>').join('')+'</section>').join('');
+ $('list').innerHTML='<div class="muted">พบ '+arr.length+' ไฟล์</div>'+moreButton+ordered.map(([day,groups])=>'<section class="vv-date-group"><h3>'+esc(day)+'</h3>'+[...groups.entries()].map(([camera,items])=>'<div class="vv-camera-group"><h4>'+esc(cameraNames[camera]||cameraNames.unknown)+' · '+items.length+' ไฟล์</h4>'+items.map(fileHtml).join('')+'</div>').join('')+'</section>').join('');
 }
 const vvVideoUrls={v1:null,v2:null};
 const vvMpegPlayers={v1:null,v2:null};
