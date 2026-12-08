@@ -254,6 +254,8 @@ $('upload').onclick=async()=>{
 async function loadFiles(){if(!accessToken)return false;try{let q=encodeURIComponent("trashed=false and (mimeType contains 'video/' or name contains '.ts' or name contains '.TS')");let all=[],pageToken='';do{let page=await api('files?q='+q+'&pageSize=1000&orderBy=name&fields=nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,webViewLink,appProperties)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):''));all.push(...(page.files||[]));pageToken=page.nextPageToken||''}while(pageToken);filesCache=all;render();return true}catch(e){say('โหลดรายการไม่สำเร็จ: '+e.message);return false}}
 let vvPickedVideos={1:null,2:null};
 let vvShowAllFoundFiles=false;
+let vvVisibleFiles=[];
+let vvMoreButton='';
 function render(){
  const date=parseSearchDate($('searchDate').value),cam=$('filterCamera').value;
  const arr=filesCache.filter(f=>{
@@ -263,18 +265,18 @@ function render(){
   return date!==null&&dateMatch&&(!cam||p.camera===cam);
  });
  arr.sort((a,b)=>String(b.appProperties?.sourceDate||'').localeCompare(String(a.appProperties?.sourceDate||''))||String(a.name||'').localeCompare(String(b.name||'')));
- const visibleFiles=vvShowAllFoundFiles?arr:arr.slice(0,3);
- const moreButton=arr.length>3?'<div class="vv-pair-footer"><button class="secondary" data-vv-action="toggle-found-files">'+(vvShowAllFoundFiles?'ย่อรายการ':'ดูไฟล์ทั้งหมด ('+arr.length+' ไฟล์)')+'</button></div>':'';
+ vvVisibleFiles=vvShowAllFoundFiles?arr:arr.slice(0,3);
+ vvMoreButton=arr.length>3?'<div class="vv-pair-footer"><button class="secondary" data-vv-action="toggle-found-files">'+(vvShowAllFoundFiles?'ย่อรายการ':'ดูไฟล์ทั้งหมด ('+arr.length+' ไฟล์)')+'</button></div>':'';
  const notice=$('searchNotifications');
  if(notice){
   if(!arr.length){vvPickedVideos={1:null,2:null};notice.innerHTML='<div class="muted">🔔 ไม่พบวิดีโอที่ตรงกับเงื่อนไขการค้นหา</div>';}
   else if(arr.length<=2){notice.innerHTML='<div class="vv-notice-title">🔔 พบวิดีโอ '+arr.length+' ไฟล์ · '+(arr.length===1?'เปิดในจอเดียวอัตโนมัติ':'เปิดแสดง 2 จออัตโนมัติ')+'</div>'+arr.map((f,i)=>'<div class="vv-notice-item"><span>'+esc(f.name)+'</span><button data-vv-action="play" data-file-id="'+esc(f.id)+'" data-screen="'+(i+1)+'">เปิดจอ '+(i+1)+'</button></div>').join('');}
-  else {notice.innerHTML='<div class="vv-notice-title">🔔 พบวิดีโอ '+arr.length+' ไฟล์ · เลือก 2 คลิปเพื่อดูพร้อมกัน</div>'+visibleFiles.map(f=>'<div class="vv-pick-item"><span>'+esc(f.name)+'</span><div class="vv-pick-actions"><button class="secondary" data-vv-action="pick-screen" data-file-id="'+esc(f.id)+'" data-screen="1">'+(vvPickedVideos[1]===f.id?'✓ เลือกจอ 1':'เลือกจอ 1')+'</button><button class="secondary" data-vv-action="pick-screen" data-file-id="'+esc(f.id)+'" data-screen="2">'+(vvPickedVideos[2]===f.id?'✓ เลือกจอ 2':'เลือกจอ 2')+'</button></div></div>').join('')+'<div class="vv-pair-footer"><div class="muted">จอ 1: '+esc(arr.find(f=>f.id===vvPickedVideos[1])?.name||'ยังไม่ได้เลือก')+'<br>จอ 2: '+esc(arr.find(f=>f.id===vvPickedVideos[2])?.name||'ยังไม่ได้เลือก')+'</div><button data-vv-action="play-pair" '+(!vvPickedVideos[1]||!vvPickedVideos[2]||vvPickedVideos[1]===vvPickedVideos[2]?'disabled':'')+'>เล่น 2 จอพร้อมกัน</button></div>'+moreButton;}
+  else {notice.innerHTML='<div class="vv-notice-title">🔔 พบวิดีโอ '+arr.length+' ไฟล์ · เลือก 2 คลิปเพื่อดูพร้อมกัน</div>'+vvVisibleFiles.map(f=>'<div class="vv-pick-item"><span>'+esc(f.name)+'</span><div class="vv-pick-actions"><button class="secondary" data-vv-action="pick-screen" data-file-id="'+esc(f.id)+'" data-screen="1">'+(vvPickedVideos[1]===f.id?'✓ เลือกจอ 1':'เลือกจอ 1')+'</button><button class="secondary" data-vv-action="pick-screen" data-file-id="'+esc(f.id)+'" data-screen="2">'+(vvPickedVideos[2]===f.id?'✓ เลือกจอ 2':'เลือกจอ 2')+'</button></div></div>').join('')+'<div class="vv-pair-footer"><div class="muted">จอ 1: '+esc(arr.find(f=>f.id===vvPickedVideos[1])?.name||'ยังไม่ได้เลือก')+'<br>จอ 2: '+esc(arr.find(f=>f.id===vvPickedVideos[2])?.name||'ยังไม่ได้เลือก')+'</div><button data-vv-action="play-pair" '+(!vvPickedVideos[1]||!vvPickedVideos[2]||vvPickedVideos[1]===vvPickedVideos[2]?'disabled':'')+'>เล่น 2 จอพร้อมกัน</button></div>'+vvMoreButton;}
  }
  if(!arr.length){$('list').innerHTML='ไม่พบวิดีโอที่ตรงกับเงื่อนไข';return}
  const cameraNames={front:'กล้องหน้า',rear:'กล้องหลัง',unknown:'ไม่ระบุ'};
  const dates=new Map();
- for(const f of visibleFiles){
+ for(const f of vvVisibleFiles){
   const p=f.appProperties||{},parsed=parseStoredDate(p.sourceDate),key=parsed?dateToLocalInput(parsed).slice(0,10):'ไม่ทราบวันที่';
   if(!dates.has(key))dates.set(key,new Map());
   const camera=p.camera||'unknown',groups=dates.get(key);
@@ -286,7 +288,7 @@ function render(){
   return '<div class="item"><b>'+esc(f.name)+'</b><div class="muted">วันเวลาวิดีโอ: '+esc(displayStoredDate(p.sourceDate))+' · '+esc(sourceDateLabel(p.sourceDateOrigin))+'</div><div class="muted">กล้อง: '+esc(cameraNames[p.camera]||cameraNames.unknown)+' · '+esc(f.mimeType)+'</div><div class="row"><button data-vv-action="play" data-file-id="'+esc(f.id)+'" data-screen="1">เล่นจอ 1</button><button class="secondary" data-vv-action="play" data-file-id="'+esc(f.id)+'" data-screen="2">เล่นจอ 2</button><button class="secondary" data-vv-action="edit" data-file-id="'+esc(f.id)+'">แก้ไขข้อมูล</button><a target="_blank" rel="noopener" href="https://drive.google.com/uc?id='+encodeURIComponent(f.id)+'&export=download">ดาวน์โหลด</a></div></div>';
  };
  const ordered=[...dates.entries()].sort((a,b)=>a[0]==='ไม่ทราบวันที่'?1:b[0]==='ไม่ทราบวันที่'?-1:b[0].localeCompare(a[0]));
- $('list').innerHTML='<div class="muted">พบ '+arr.length+' ไฟล์</div>'+moreButton+ordered.map(([day,groups])=>'<section class="vv-date-group"><h3>'+esc(day)+'</h3>'+[...groups.entries()].map(([camera,items])=>'<div class="vv-camera-group"><h4>'+esc(cameraNames[camera]||cameraNames.unknown)+' · '+items.length+' ไฟล์</h4>'+items.map(fileHtml).join('')+'</div>').join('')+'</section>').join('');
+ $('list').innerHTML='<div class="muted">พบ '+arr.length+' ไฟล์</div>'+vvMoreButton+ordered.map(([day,groups])=>'<section class="vv-date-group"><h3>'+esc(day)+'</h3>'+[...groups.entries()].map(([camera,items])=>'<div class="vv-camera-group"><h4>'+esc(cameraNames[camera]||cameraNames.unknown)+' · '+items.length+' ไฟล์</h4>'+items.map(fileHtml).join('')+'</div>').join('')+'</section>').join('');
 }
 const vvVideoUrls={v1:null,v2:null};
 const vvMpegPlayers={v1:null,v2:null};
