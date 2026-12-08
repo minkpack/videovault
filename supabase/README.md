@@ -55,3 +55,6 @@ Run `supabase/migrations/0001_access_control.sql` in Supabase SQL Editor. The mi
 - RLS policies so users can read only their own access row, while admins can review and update users
 
 No user-facing client policy is provided for Drive credentials.
+## Approved-user access helpers
+
+After applying `0001_access_control.sql`, also run `supabase/migrations/0002_approved_user_helpers.sql` in Supabase SQL Editor. It adds `vv_is_approved()` and `vv_can_access_library()` so future shared-library tables can use a consistent approval gate in their Row Level Security policies. These helper functions do not by themselves connect the current GitHub Pages UI to Supabase; the sign-in, approval-management UI, library tables, and Drive proxy still need implementation and testing.
