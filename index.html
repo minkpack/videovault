@@ -82,7 +82,8 @@ async function vvInitClient(){
  if(vvSupabase)return true;
  vvSupabase=window.supabase.createClient(VV_SUPABASE_URL,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  vvSupabase.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>vvHandleSession(session),0)});
- const {data,error}=await vvSupabase.auth.getSession();
+ const sessionCheck=await Promise.race([vvSupabase.auth.getSession(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('หมดเวลารอ Supabase Session (12 วินาที) · ตรวจสอบอินเทอร์เน็ตหรือการตั้งค่า Supabase URL')),12000))]);
+ const {data,error}=sessionCheck;
  if(error){vvSay('อ่านสถานะ Login ไม่สำเร็จ: '+error.message);return false}
  await vvHandleSession(data.session);
  return true;
@@ -106,7 +107,9 @@ async function vvSaveConfig(){
  const key=document.getElementById('vvSupabaseKey').value.trim();
  if(!key){vvSay('กรุณาวาง Publishable key ก่อน');return}
  localStorage.setItem('vvSupabasePublishableKey',key);
- if(vvInitClient())vvSay('บันทึกการเชื่อมต่อแล้ว · กำลังตรวจสอบ Session');
+ vvSay('บันทึก Key แล้ว · กำลังเชื่อมต่อ Supabase…');
+ const ok=await vvInitClient();
+ if(ok)vvSay('เชื่อมต่อ Supabase สำเร็จ · '+(vvCurrentUser?'ตรวจสอบบัญชีแล้ว':'ยังไม่ได้เข้าสู่ระบบ · กรุณา Login ด้วย Google หรือ GitHub'));
 }
 async function vvOAuth(provider){
  if(!vvSupabase&&!await vvInitClient())return;
