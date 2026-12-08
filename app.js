@@ -139,7 +139,7 @@ function initGoogle(){
  if(!window.google?.accounts?.oauth2){setTimeout(initGoogle,400);return false}
  tokenClient=google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/drive.file',callback:async r=>{
   if(r.error){say('เชื่อมต่อไม่สำเร็จ กรุณากดเชื่อมต่ออีกครั้ง');return}
-  accessToken=r.access_token;say('เชื่อมต่อ Google Drive แล้ว');await loadFiles()
+  accessToken=r.access_token;say('เชื่อมต่อ Google Drive แล้ว');await loadFiles(false)
  }});
  return true;
 }
@@ -255,7 +255,7 @@ $('upload').onclick=async()=>{
 };
 async function loadFiles(renderAfter=true){if(!accessToken)return false;try{let q=encodeURIComponent("trashed=false and (mimeType contains 'video/' or name contains '.ts' or name contains '.TS')");let all=[],pageToken='';do{let page=await api('files?q='+q+'&pageSize=1000&orderBy=name&fields=nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,webViewLink,appProperties)'+(pageToken?'&pageToken='+encodeURIComponent(pageToken):''));all.push(...(page.files||[]));pageToken=page.nextPageToken||''}while(pageToken);filesCache=all;if(renderAfter)render();return true}catch(e){say('โหลดรายการไม่สำเร็จ: '+e.message);return false}}
 let vvPickedVideos={1:null,2:null};
-let vvSearchCleared=false;
+let vvSearchCleared=true;
 let vvShowAllFoundFiles=false;
 let vvVisibleFiles=[];
 let vvMoreButton='';
